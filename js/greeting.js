@@ -3,6 +3,7 @@
    Browser erlauben Ton oft erst nach einem Fingertipp. Dann wartet Einstein kurz darauf. */
 import { $, store } from './util.js';
 import { prefs, state } from './state.js';
+import { playStory } from './story.js';
 
 const NAME = 'fk-name';
 const AWAY = 30 * 60000; // so lange muss die App im Hintergrund gewesen sein, um neu zu begrüßen
@@ -66,7 +67,9 @@ async function unlock() {
   await ctx.resume().catch(() => {});
   await ready;
 }
+let story = null;
 function close() {
+  story?.stop();
   if (box.classList.contains('bye')) return;
   box.classList.add('bye');
   setTimeout(() => { box.hidden = true; }, 350);
@@ -74,13 +77,14 @@ function close() {
 box.addEventListener('click', async (e) => {
   const cat = e.target.closest('.hello-cat');
   const saying = box.classList.contains('say');
-  if (saying && !cat) close();
+  const looking = e.target.closest('.story') && !e.target.closest('[data-act], a'); // im Rückblick blättern
+  if (saying && !cat && !looking) close();
   if (heard && !cat) return;
   await unlock();
   if (saying) meowOnce(); else tapped();
 });
 
-/** @param {(final: boolean) => ({ html: string, news: boolean } | null)} content  liefert den Inhalt, sobald die Daten da sind */
+/** @param {(final: boolean) => ({ html: string, news: boolean, story: object } | null)} content  liefert den Inhalt, sobald die Daten da sind */
 async function perform(content) {
   const name = store.get(NAME);
   const text = name ? `Willkommen, ${name}!` : 'Willkommen!';
@@ -112,7 +116,10 @@ async function perform(content) {
   if (!card) { close(); return; }
   $('.hello-news', box).innerHTML = card.html;
   box.classList.add('card');
-  if (!card.news) { await wait(5000); close(); } // Nichts Neues: von selbst weiter
+  await wait(350);
+  if (box.classList.contains('bye')) return;
+  story = playStory($('.hello-news', box), card.story);
+  if (await story.done && !card.news) close(); // Nichts Neues und nichts angetippt: von selbst weiter
 }
 
 export function greet(content) {

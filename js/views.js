@@ -1,10 +1,11 @@
 /* Die Tabs Übersicht, Einträge und Gruppe (Statistik: stats.js). */
-import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, dateLabel } from './util.js';
+import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, MONTHS_SHORT, dateLabel } from './util.js';
 import {
   state, prefs, member, memberName, memberColor, activeMembers, me, hasAccount, isOwner, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
 } from './state.js';
 import { monthOf, templates, isRunning } from './series.js';
 import { emptyState } from './ui.js';
+import { course, slices, storyHtml } from './story.js';
 import { tellOverview, tellStats, findNews, when } from './einstein.js';
 
 /* ---------- gemeinsame Bausteine ---------- */
@@ -65,27 +66,38 @@ function overviewWords(transfers, m) {
   });
 }
 
+/** Daten für den animierten Rückblick: laufender Monat, am Monatsanfang ohne Einträge der letzte. */
+function storyData(rows) {
+  const all = expenses();
+  const now = monthOf(today());
+  const ym = all.map((e) => monthOf(e.date)).filter((k) => k <= now).sort().pop() || now;
+  const list = all.filter((e) => monthOf(e.date) === ym);
+  const person = (p) => ({ ...p, name: p.id ? memberName(p.id) : 'Andere', color: p.id ? memberColor(p.id) : '#8e8e93', badge: p.id ? avatar(p.id, 's') : catIcon('sonstiges') });
+  return {
+    news: rows.slice(0, 2).map(entryRow).join('') + (rows.length > 2 ? `<a class="cell more" href="#eintraege"><span class="cell-main link">und ${rows.length - 2} weitere</span></a>` : ''),
+    title: monthName(ym),
+    who: slices(list, (e) => e.paidBy).map(person),
+    what: slices(list, (e) => category(e.cat).id, 5, 'sonstiges').map((p) => ({ ...p, name: category(p.id).name.split(' & ')[0], color: category(p.id).color, badge: catIcon(p.id) })),
+    months: course(all, ym).map((m) => ({ label: MONTHS_SHORT[Number(m.month.slice(5)) - 1], total: m.total, parts: m.parts.map(person) })),
+  };
+}
 /**
- * Inhalt der Begrüßung: was andere eingetragen haben, seit man weg war, und der eigene Stand.
+ * Inhalt der Begrüßung: was andere eingetragen haben, seit man weg war, der Rückblick und der eigene Stand.
  * @param {{ at: string, seen: object } | null} note  Merkzettel vom letzten Besuch
- * @returns {{ html: string, news: boolean }}
+ * @returns {{ html: string, news: boolean, story: object }}
  */
 export function welcomeCard(note) {
   const m = me();
   const { added, changed, removed } = note ? findNews(allEntries(), note, state.uid) : { added: [], changed: [], removed: 0 };
-  const rows = [...added, ...changed];
   const net = m ? currentBalances()[m.id] || 0 : 0;
   const since = note ? when(new Date(note.at), new Date()) : '';
-  const count = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : '');
-  const summary = [count(added.length, 'neuer Eintrag', 'neue Einträge'), count(changed.length, 'geändert', 'geändert'), count(removed, 'gelöscht', 'gelöscht')].filter(Boolean).join(', ');
-  const ym = monthOf(today());
-  const spent = expenses().filter((e) => monthOf(e.date) === ym).reduce((s, e) => s + e.amount, 0);
-  const fact = (label, value, cls = '') => `<div class="cell"><span class="cell-main"><span class="cell-title wrap">${label}</span></span><span class="cell-value ${cls}">${value}</span></div>`;
+  const summary = [added.length ? `${added.length} ${added.length === 1 ? 'neuer Eintrag' : 'neue Einträge'}` : '', changed.length ? `${changed.length} geändert` : '', removed ? `${removed} gelöscht` : ''].filter(Boolean).join(', ');
+  const story = storyData([...added, ...changed]);
   return {
-    news: Boolean(summary),
+    news: Boolean(summary), story,
     html: `<p class="hello-since">${summary ? `Seit ${since}: ${summary}` : note ? `Seit ${since} ist nichts Neues passiert.` : 'So sieht es gerade aus:'}</p>
-      ${rows.length ? `<div class="list">${rows.slice(0, 3).map(entryRow).join('')}</div>${rows.length > 3 ? `<p class="section-foot">und ${rows.length - 3} weitere unter „Einträge“</p>` : ''}` : ''}
-      <div class="list">${m ? fact(net > 0 ? 'Du bekommst noch' : net < 0 ? 'Du schuldest noch' : 'Dein Stand', net ? eur(Math.abs(net)) : 'ausgeglichen', net > 0 ? 'pos' : net < 0 ? 'neg' : '') : ''}${fact(`Ausgaben im ${monthName(ym)}`, eur(spent))}</div>`,
+      ${storyHtml(story)}
+      ${m ? `<div class="list"><div class="cell"><span class="cell-main"><span class="cell-title wrap">${net > 0 ? 'Du bekommst noch' : net < 0 ? 'Du schuldest noch' : 'Dein Stand'}</span></span><span class="cell-value ${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}">${net ? eur(Math.abs(net)) : 'ausgeglichen'}</span></div></div>` : ''}`,
   };
 }
 

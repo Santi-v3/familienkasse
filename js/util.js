@@ -100,19 +100,19 @@ export function icon(name, cls = '') {
 }
 export const chevron = () => icon('chevron', 'chev');
 
-/* ---------- Kategorien (Farben nach Apples Systemfarben) ---------- */
+/* ---------- Kategorien (an Apples Systemfarben angelehnt; im Ringdiagramm paarweise unterscheidbar) ---------- */
 export const CATEGORIES = [
   { id: 'lebensmittel', name: 'Lebensmittel', color: '#34c759', icon: 'cart', hint: 'Supermarkt, Bäcker, Drogerie' },
   { id: 'haushalt', name: 'Haushalt', color: '#ff9500', icon: 'sofa', hint: 'Haushaltswaren, Möbel, Reparaturen' },
   { id: 'wohnen', name: 'Wohnen & Nebenkosten', color: '#5856d6', icon: 'bolt', hint: 'Miete, Strom, Internet, Versicherung' },
-  { id: 'mobilitaet', name: 'Auto & Mobilität', color: '#8e8e93', icon: 'car', hint: 'Tanken, Tickets, Auto' },
+  { id: 'mobilitaet', name: 'Auto & Mobilität', color: '#00857c', icon: 'car', hint: 'Tanken, Tickets, Auto' },
   { id: 'freizeit', name: 'Freizeit', color: '#af52de', icon: 'ticket', hint: 'Kino, Sport, Ausflüge, Abos' },
-  { id: 'restaurant', name: 'Essen gehen', color: '#ff6b22', icon: 'fork', hint: 'Restaurant, Lieferdienst, Café' },
+  { id: 'restaurant', name: 'Essen gehen', color: '#a0522d', icon: 'fork', hint: 'Restaurant, Lieferdienst, Café' },
   { id: 'urlaub', name: 'Urlaub', color: '#00b0d8', icon: 'sun', hint: 'Reisen, Hotel, Flüge' },
   { id: 'gesundheit', name: 'Gesundheit', color: '#ff2d55', icon: 'heart', hint: 'Apotheke, Arzt' },
-  { id: 'kinder', name: 'Kinder & Schule', color: '#30b0c7', icon: 'kid', hint: 'Schule, Kita, Spielzeug, Kleidung' },
-  { id: 'geschenke', name: 'Geschenke', color: '#ff375f', icon: 'gift', hint: 'Geschenke, Feiern' },
-  { id: 'sonstiges', name: 'Sonstiges', color: '#636366', icon: 'dots', hint: 'Alles andere' },
+  { id: 'kinder', name: 'Kinder & Schule', color: '#0a84ff', icon: 'kid', hint: 'Schule, Kita, Spielzeug, Kleidung' },
+  { id: 'geschenke', name: 'Geschenke', color: '#f07ac0', icon: 'gift', hint: 'Geschenke, Feiern' },
+  { id: 'sonstiges', name: 'Sonstiges', color: '#8e8e93', icon: 'dots', hint: 'Alles andere' },
 ];
 export const category = (id) => CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
 export const catIcon = (id) => { const c = category(id); return `<span class="icon" style="background:${c.color}">${icon(c.icon)}</span>`; };
