@@ -91,7 +91,7 @@ export function openEditor(existing = null, opts = {}) {
         <label class="cell field"><span>Datum</span><input type="date" id="eDate" value="${esc(src.date || today())}"></label>
         <label class="cell field"><span>Kategorie</span><select id="eCat">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === (src.cat || 'lebensmittel') ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
         <label class="cell field"><span>Bezahlt von</span><select id="ePaid">${people.map((p) => `<option value="${esc(p.id)}" ${p.id === payer ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
-        ${groups.length ? `<label class="cell field"><span>Gruppe</span><select id="eGroup"><option value="">Keine</option>${groups.map((g) => `<option value="${esc(g.id)}" ${g.id === (src.group || '') ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>` : ''}
+        ${groups.length ? `<label class="cell field"><span>Anlass</span><select id="eGroup"><option value="">Keine</option>${groups.map((g) => `<option value="${esc(g.id)}" ${g.id === (src.group || '') ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>` : ''}
         ${series ? '' : `<label class="cell field"><span>Wiederholen</span><select id="eRepeat"><option value="">Nie</option><option value="monthly" ${src.repeat === 'monthly' ? 'selected' : ''}>Jeden Monat</option></select>${icon('chevronDown', 'chev')}</label>
         <label class="cell field" id="untilRow" hidden><span>Endet</span><select id="eUntil">${untilOptions(src.until)}</select>${icon('chevronDown', 'chev')}</label>`}
       </div>

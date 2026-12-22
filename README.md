@@ -20,13 +20,14 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 - **Monatsabrechnung:** erklärt jeden Stand: Anfang, ausgelegt, eigener Anteil, Geldbewegungen, Ende. Monat für Monat zum Blättern.
 - **Geldübergabe und Geldeingang:** Geld zurückgeben, oder Geld verrechnen, das bei jemand anderem ankommt (z. B. Kindergeld bei Mama, das dem Kind gehört).
 - **Daueraufträge** mit festem Tag und optionalem Ende. Eine Erhöhung gilt „ab diesem Monat“, frühere Monate bleiben unverändert.
-- **Statistik:** nach Monat, Jahr oder gesamt, für die ganze Familie oder eine Person, nach Kategorie und Gruppe
+- **Statistik:** nach Monat, Jahr oder gesamt, für alle oder eine Person, nach Kategorie und Anlass
 - **Mitteilungen** aufs Handy, wenn einen ein neuer Eintrag betrifft, und Erinnerungen an offene Beträge
-- **Profil** mit Name, Foto und Farbe, sichtbar für die Familie
+- **Gruppen mit Einladungslink:** Link antippen, Konto erstellen, dabei. Jedes Konto ist fest mit genau einer Person der Gruppe verbunden. Man kann in mehreren Gruppen sein, z. B. Familie und WG.
+- **Profil** mit Name, Foto und Farbe, sichtbar für die Gruppe
 - **Läuft auch im Funkloch:** startet mit den letzten Daten, neue Einträge werden später nachgereicht
 - **Hilfe-Bereich:** Fehler und Wünsche melden, mit Status und Antwort
-- **Fotos, Notizen, Gruppen, Suche, Filter, Export als CSV**, Einladung über das Teilen-Menü
-- **Sicher:** Anmeldung per E-Mail und Beitritt nur mit Einladungscode. Die Datenbank erzwingt per Row Level Security, dass jede Familie nur ihre eigenen Daten sieht.
+- **Fotos, Notizen, Anlässe (z. B. „Urlaub“), Suche, Filter, Export als CSV**
+- **Sicher:** Anmeldung per E-Mail und Beitritt nur mit Einladungslink, der sich jederzeit erneuern lässt. Die Datenbank erzwingt per Row Level Security, dass jede Gruppe nur ihre eigenen Daten sieht, und per Trigger, dass niemand das Profil eines anderen ändert oder sich als jemand anderes ausgibt.
 - **Bedienbar für alle:** Die Schrift folgt der iPhone-Einstellung „Textgröße“ (Dynamic Type). Dazu gibt es Dunkelmodus, große Tippflächen und Bedienung per Tastatur und Screenreader.
 
 ## Technik
@@ -48,13 +49,14 @@ sw.js           Service Worker: App-Dateien offline, Mitteilungen
 js/
   app.js        Einstieg: Navigation, Aktionen, Start
   state.js      zentraler Zustand und abgeleitete Werte
-  views.js      Übersicht, Einträge, Familie      stats.js      Statistik
+  views.js      Übersicht, Einträge, Gruppe       stats.js      Statistik
   settings.js   Einstellungen und Profil          support.js    Hilfe, Fehlerberichte
   editor.js     Ausgabe, Aufteilung, Bon-Scan     detail.js     Detailansicht
   transfer.js   Geldübergabe, Geldeingang         statement.js  Monatsabrechnung
   recurring.js  Daueraufträge in der Oberfläche   push.js       Mitteilungen
   ui.js         iOS-Bausteine: Sheet, Alert, Action Sheet, Toast
-  backend.js    Supabase: Anmeldung, Daten, Fotos; Demo-Modus
+  gate.js       Anmelden, Einladung annehmen, Gruppe anlegen
+  backend.js    Supabase: Start, Gruppen, Daten, Fotos; Demo-Modus
   money.js      Rechenlogik          \
   series.js     Daueraufträge         | pur und
   receipt.js    Bon-Parser            | getestet
@@ -83,8 +85,8 @@ tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291
 5. **Veröffentlichen:** *Settings → Pages* öffnen und *Deploy from a branch* mit `main` und `/ (root)` wählen.
 6. **Mitteilungen einrichten** (optional): Unter *Edge Functions* auf *Deploy a new function → Via Editor*, als Namen `notify` eingeben, den Inhalt von [`supabase/functions/notify/index.ts`](supabase/functions/notify/index.ts) einfügen und *Deploy* drücken. Die Schlüssel erzeugt die Funktion selbst. Auf dem iPhone klappt es ab iOS 16.4 in der App vom Home-Bildschirm.
 7. **Familie einladen:**
-   - Registrieren und „Neue Familienkasse anlegen“ wählen.
-   - Im Tab *Familie* auf *Einladung senden* tippen.
+   - Konto erstellen und eine Gruppe anlegen.
+   - Im Tab *Gruppe* auf *Mitglied einladen* tippen und den Link verschicken.
    - Wenn alle dabei sind, die Registrierung in Supabase schließen: *Allow new users to sign up* ausschalten.
 
 ## Entwickeln

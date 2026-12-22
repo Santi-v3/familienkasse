@@ -2,7 +2,7 @@
 -- In Supabase: SQL Editor → New query → diesen ganzen Text einfügen → Run.
 -- Man kann das Skript gefahrlos mehrmals ausführen.
 
--- Familien (ein "Haushalt" mit Einladungscode)
+-- Finanzgruppen, z. B. eine Familie, mit Einladungscode
 create table if not exists public.households (
   id          uuid primary key default gen_random_uuid(),
   name        text not null default 'Familie' check (char_length(name) between 1 and 60),
@@ -11,7 +11,7 @@ create table if not exists public.households (
   created_at  timestamptz not null default now()
 );
 
--- Wer gehört zu welcher Familie
+-- Welches Konto gehört zu welcher Gruppe
 create table if not exists public.memberships (
   household_id uuid not null references public.households(id) on delete cascade,
   user_id      uuid not null references auth.users(id) on delete cascade,
@@ -37,36 +37,7 @@ returns boolean language sql stable security definer set search_path = public as
   select exists (select 1 from public.memberships where household_id = h and user_id = auth.uid());
 $$;
 
--- Familie anlegen (die anlegende Person wird automatisch Mitglied)
-create or replace function public.create_household(p_name text)
-returns uuid language plpgsql security definer set search_path = public as $$
-declare h uuid;
-begin
-  if auth.uid() is null then raise exception 'not signed in'; end if;
-  insert into public.households(name, created_by)
-    values (coalesce(nullif(trim(p_name), ''), 'Familie'), auth.uid())
-    returning id into h;
-  insert into public.memberships(household_id, user_id) values (h, auth.uid());
-  return h;
-end $$;
-
--- Mit Einladungscode beitreten
-create or replace function public.join_household(p_code text)
-returns uuid language plpgsql security definer set search_path = public as $$
-declare h uuid;
-begin
-  if auth.uid() is null then raise exception 'not signed in'; end if;
-  select id into h from public.households where invite_code = upper(regexp_replace(coalesce(p_code, ''), '\s', '', 'g'));
-  if h is null then raise exception 'invalid invite code'; end if;
-  insert into public.memberships(household_id, user_id) values (h, auth.uid()) on conflict do nothing;
-  return h;
-end $$;
-
-revoke all on function public.create_household(text) from public, anon;
-revoke all on function public.join_household(text)   from public, anon;
 revoke all on function public.is_member(uuid)        from public, anon;
-grant execute on function public.create_household(text) to authenticated;
-grant execute on function public.join_household(text)   to authenticated;
 grant execute on function public.is_member(uuid)        to authenticated;
 
 -- Zugriffsschutz: jede Person sieht nur die Daten der eigenen Familie
@@ -80,16 +51,13 @@ create policy "hh_read"   on public.households for select to authenticated using
 create policy "hh_update" on public.households for update to authenticated using (public.is_member(id)) with check (public.is_member(id));
 
 drop policy if exists "mem_read"  on public.memberships;
-drop policy if exists "mem_leave" on public.memberships;
 create policy "mem_read"  on public.memberships for select to authenticated using (public.is_member(household_id));
-create policy "mem_leave" on public.memberships for delete to authenticated using (user_id = auth.uid());
 
 drop policy if exists "docs_all" on public.docs;
 create policy "docs_all" on public.docs for all to authenticated
   using (public.is_member(household_id)) with check (public.is_member(household_id));
 
-grant select, update on public.households to authenticated;
-grant select, delete on public.memberships to authenticated;
+grant select on public.households, public.memberships to authenticated;
 grant select, insert, update, delete on public.docs to authenticated;
 revoke all on public.households, public.memberships, public.docs from anon;
 
@@ -154,18 +122,8 @@ begin
       p256dh = excluded.p256dh, auth = excluded.auth, prefs = excluded.prefs;
 end $$;
 
--- Eigenes Konto löschen; die Einträge der Familie bleiben erhalten
-create or replace function public.delete_account()
-returns void language plpgsql security definer set search_path = public as $$
-begin
-  if auth.uid() is null then raise exception 'not signed in'; end if;
-  delete from auth.users where id = auth.uid();
-end $$;
-
 revoke all on function public.save_push(uuid, text, text, text, jsonb) from public, anon;
-revoke all on function public.delete_account() from public, anon;
 grant execute on function public.save_push(uuid, text, text, text, jsonb) to authenticated;
-grant execute on function public.delete_account() to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Hilfe: Fehler und Wünsche melden
@@ -230,6 +188,207 @@ revoke all on function public.watch_feedback(text) from public;
 revoke all on function public.watch_answer(text, uuid, text, text) from public;
 grant execute on function public.watch_feedback(text) to anon, authenticated;
 grant execute on function public.watch_answer(text, uuid, text, text) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Finanzgruppen: Konto und Person gehören fest zusammen
+-- ---------------------------------------------------------------------------
+-- Jede Person einer Gruppe ist ein Dokument in docs (col = 'members'). Gehört sie zu
+-- einem Konto, steht dessen Kennung in data.userId. Diese Verbindung setzen nur die
+-- Funktionen hier; von außen kann sie niemand ändern oder sich fremde Personen nehmen.
+
+create or replace function public.protect_members()
+returns trigger language plpgsql set search_path = public as $$
+declare vorher jsonb; konto text := auth.uid()::text;
+begin
+  -- Die Funktionen unten laufen als Besitzer der Datenbank und dürfen alles
+  if current_user <> 'authenticated' then return coalesce(new, old); end if;
+  if tg_op = 'DELETE' then
+    if old.col = 'members' and coalesce(old.data->>'userId', '') <> '' then
+      raise exception 'Personen mit Konto lassen sich nicht löschen' using errcode = '42501';
+    end if;
+    return old;
+  end if;
+  if tg_op = 'UPDATE' and (old.col, old.id, old.household_id) is distinct from (new.col, new.id, new.household_id) then
+    raise exception 'Kennung ist fest' using errcode = '42501';
+  end if;
+  if new.col <> 'members' then return new; end if;
+  -- Auch ein „insert … on conflict“ läuft zuerst hier durch, darum den Bestand selbst nachsehen
+  select data into vorher from public.docs where household_id = new.household_id and col = new.col and id = new.id;
+  if coalesce(vorher->>'userId', '') <> coalesce(new.data->>'userId', '') then
+    raise exception 'Konto und Person sind fest verbunden' using errcode = '42501';
+  end if;
+  if coalesce(vorher->>'userId', '') not in ('', konto) and vorher is distinct from new.data then
+    raise exception 'Nur das eigene Profil lässt sich ändern' using errcode = '42501';
+  end if;
+  return new;
+end $$;
+drop trigger if exists protect_members on public.docs;
+create trigger protect_members before insert or update or delete on public.docs
+  for each row execute function public.protect_members();
+
+-- Intern: das eigene Konto in einer Gruppe als Person eintragen
+create or replace function public.link_me(p_household uuid, p_member text, p_claim text)
+returns void language plpgsql security definer set search_path = public as $$
+declare konto text := auth.uid()::text; wer text := left(coalesce(nullif(trim(p_member), ''), 'Ich'), 40); nr int;
+begin
+  perform 1 from public.households where id = p_household for update; -- gleichzeitige Beitritte nacheinander
+  if exists (select 1 from public.docs where household_id = p_household and col = 'members' and data->>'userId' = konto) then return; end if;
+  if coalesce(p_claim, '') <> '' then
+    -- War die Person schon ohne Konto eingetragen, behält sie ihre Einträge
+    update public.docs set data = data || jsonb_build_object('userId', konto, 'name', wer, 'archived', false), updated_at = now()
+      where household_id = p_household and col = 'members' and id = p_claim and coalesce(data->>'userId', '') = '';
+    if found then return; end if;
+  end if;
+  select count(*) into nr from public.docs where household_id = p_household and col = 'members';
+  insert into public.docs(household_id, col, id, data) values (p_household, 'members', 'm-' || gen_random_uuid(),
+    jsonb_build_object('name', wer, 'userId', konto, 'order', nr, 'archived', false, 'createdAt', now(),
+      'color', (array['#007aff','#ff2d55','#ff9500','#34c759','#af52de','#5ac8fa','#ffcc00','#a2845e'])[nr % 8 + 1]));
+end $$;
+
+create or replace function public.create_group(p_name text, p_member text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare h uuid;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  insert into public.households(name, created_by) values (left(coalesce(nullif(trim(p_name), ''), 'Familie'), 60), auth.uid()) returning id into h;
+  insert into public.memberships(household_id, user_id) values (h, auth.uid());
+  perform public.link_me(h, p_member, null);
+  return h;
+end $$;
+
+-- Einladungen laufen über Links. Niemand tippt den Schlüssel ab, darum darf er lang sein.
+alter table public.households alter column invite_code set default upper(replace(gen_random_uuid()::text, '-', ''));
+
+create or replace function public.group_by_code(p_code text)
+returns uuid language sql stable security definer set search_path = public as $$
+  select id from public.households where invite_code = upper(regexp_replace(coalesce(p_code, ''), '\s', '', 'g'));
+$$;
+
+-- Vor dem Beitritt: Name der Gruppe und Personen, die noch kein Konto haben
+create or replace function public.preview_group(p_code text)
+returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare h uuid := public.group_by_code(p_code);
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if h is null then raise exception 'invalid invite code'; end if;
+  return jsonb_build_object('id', h, 'name', (select name from public.households where id = h), 'joined', public.is_member(h),
+    'people', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', data->>'name') order by data->>'name')
+      from public.docs where household_id = h and col = 'members' and coalesce(data->>'userId', '') = ''), '[]'::jsonb));
+end $$;
+
+create or replace function public.join_group(p_code text, p_member text, p_claim text)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare h uuid := public.group_by_code(p_code);
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if h is null then raise exception 'invalid invite code'; end if;
+  insert into public.memberships(household_id, user_id) values (h, auth.uid()) on conflict do nothing;
+  perform public.link_me(h, p_member, p_claim);
+  return h;
+end $$;
+
+-- Für Konten, die vor dieser Regel beigetreten sind
+create or replace function public.ensure_me(p_household uuid, p_member text, p_claim text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_member(p_household) then raise exception 'not a member'; end if;
+  perform public.link_me(p_household, p_member, p_claim);
+end $$;
+
+-- Intern: ein Konto aus einer Gruppe lösen. Seine Einträge bleiben, die Person wird archiviert.
+create or replace function public.unlink_user(p_household uuid, p_user uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.docs set data = data || '{"userId": "", "archived": true, "photo": ""}'::jsonb, updated_at = now()
+    where household_id = p_household and col = 'members' and data->>'userId' = p_user::text;
+  delete from public.memberships where household_id = p_household and user_id = p_user;
+  -- Geht, wer die Gruppe verwaltet, übernimmt das dienstälteste Mitglied; eine leere Gruppe wird gelöscht
+  update public.households set created_by = (select user_id from public.memberships where household_id = p_household order by created_at, user_id limit 1)
+    where id = p_household and created_by is not distinct from p_user;
+  delete from public.households where id = p_household and not exists (select 1 from public.memberships where household_id = p_household);
+end $$;
+
+-- Gruppe verlassen (p_user leer) oder ein Konto entfernen (nur wer die Gruppe verwaltet)
+create or replace function public.leave_group(p_household uuid, p_user uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_member(p_household) then raise exception 'not a member'; end if;
+  if p_user is not null and p_user <> auth.uid() and not exists (select 1 from public.households where id = p_household and created_by = auth.uid()) then
+    raise exception 'only the owner may remove accounts' using errcode = '42501';
+  end if;
+  perform public.unlink_user(p_household, coalesce(p_user, auth.uid()));
+end $$;
+
+create or replace function public.delete_group(p_household uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  delete from public.households where id = p_household and created_by = auth.uid();
+  if not found then raise exception 'only the owner may delete the group' using errcode = '42501'; end if;
+end $$;
+
+-- Neuer Einladungslink, falls der alte in falsche Hände geraten ist
+create or replace function public.reset_code(p_household uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare neu text;
+begin
+  update public.households set invite_code = upper(replace(gen_random_uuid()::text, '-', ''))
+    where id = p_household and created_by = auth.uid() returning invite_code into neu;
+  if neu is null then raise exception 'only the owner may change the code' using errcode = '42501'; end if;
+  return neu;
+end $$;
+
+-- Eigenes Profil in einer (oder ohne Angabe in allen) Gruppen ändern
+create or replace function public.set_profile(p_household uuid, p_fields jsonb)
+returns void language plpgsql security definer set search_path = public as $$
+declare erlaubt jsonb;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  select coalesce(jsonb_object_agg(key, to_jsonb(left(value #>> '{}', 200))), '{}'::jsonb) into erlaubt
+    from jsonb_each(p_fields) where key in ('name', 'color', 'photo') and jsonb_typeof(value) = 'string';
+  update public.docs set data = data || erlaubt, updated_at = now()
+    where col = 'members' and data->>'userId' = auth.uid()::text and (p_household is null or household_id = p_household);
+end $$;
+
+-- Konto löschen: vorher aus allen Gruppen lösen
+create or replace function public.delete_account()
+returns void language plpgsql security definer set search_path = public as $$
+declare h uuid;
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  for h in select household_id from public.memberships where user_id = auth.uid() loop
+    perform public.unlink_user(h, auth.uid());
+  end loop;
+  delete from auth.users where id = auth.uid();
+end $$;
+
+-- Mitteilungen gehören zum Konto, nicht zu einer einzelnen Gruppe
+alter table public.push_subscriptions alter column household_id drop not null;
+alter table public.push_subscriptions drop constraint if exists push_subscriptions_household_id_fkey;
+alter table public.push_subscriptions add constraint push_subscriptions_household_id_fkey
+  foreign key (household_id) references public.households(id) on delete set null;
+create index if not exists push_user_idx on public.push_subscriptions(user_id);
+drop policy if exists "push_own" on public.push_subscriptions;
+create policy "push_own" on public.push_subscriptions for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
+
+-- Mitgliedschaft, Einladungscode und Verwaltung ändern sich nur über die Funktionen
+drop policy if exists "mem_leave" on public.memberships;
+revoke insert, update, delete on public.memberships from authenticated;
+revoke insert, update, delete on public.households  from authenticated;
+grant update (name, settings) on public.households to authenticated;
+
+drop function if exists public.create_household(text);
+drop function if exists public.join_household(text);
+
+do $$ declare f text; begin
+  foreach f in array array['link_me(uuid,text,text)', 'unlink_user(uuid,uuid)', 'group_by_code(text)', 'protect_members()'] loop
+    execute 'revoke all on function public.' || f || ' from public, anon, authenticated';
+  end loop;
+  foreach f in array array['create_group(text,text)', 'preview_group(text)', 'join_group(text,text,text)', 'ensure_me(uuid,text,text)', 'leave_group(uuid,uuid)',
+      'delete_group(uuid)', 'reset_code(uuid)', 'set_profile(uuid,jsonb)', 'delete_account()'] loop
+    execute 'revoke all on function public.' || f || ' from public, anon';
+    execute 'grant execute on function public.' || f || ' to authenticated';
+  end loop;
+end $$;
 
 -- Dieser Schlüssel gehört in die Umgebung des Claude-Wächters (Variable WATCH_KEY)
 select value #>> '{}' as watch_key from public.app_secrets where name = 'watch_key';

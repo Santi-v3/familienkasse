@@ -1,5 +1,5 @@
 /**
- * Supabase Edge Function „notify“: schickt Mitteilungen an die Geräte der Familie.
+ * Supabase Edge Function „notify“: schickt Mitteilungen an die Geräte der Gruppe.
  *
  * Einrichten: Supabase → Edge Functions → „Deploy a new function“ → „Via Editor“,
  * Name `notify`, diesen ganzen Text einfügen, Deploy. Mehr ist nicht nötig:
@@ -102,7 +102,7 @@ export function createHandler({ url, secret, fetch: call = fetch }) {
       const members = (await db(`memberships?household_id=eq.${household}&select=user_id`)).map((m) => m.user_id);
       if (!members.includes(sender)) return reply({ error: 'keine Berechtigung' }, 403);
 
-      const devices = await db(`push_subscriptions?household_id=eq.${household}&select=*`);
+      const devices = await db(`push_subscriptions?user_id=in.(${members.join(',')})&select=*`);
       let sent = 0;
       await Promise.all(devices.map(async (d) => {
         const m = messages.find((x) => x.user_id === d.user_id);

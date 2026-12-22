@@ -46,7 +46,7 @@ export async function send(kind, messages) {
 }
 
 /**
- * Sagt den anderen Beteiligten Bescheid – nicht der ganzen Familie.
+ * Sagt den anderen Beteiligten Bescheid – nicht der ganzen Gruppe.
  * @param {''|'geändert'|'gelöscht'} what
  */
 export function notifyEntry(col, x, what) {

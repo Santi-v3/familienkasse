@@ -7,7 +7,7 @@ export function errorText(e) {
   console.error(e);
   const m = String(e?.message || '');
   if (isOffline(e)) return 'Keine Internetverbindung. Bitte später noch einmal versuchen.';
-  if (e?.code === '42501' || /row-level security|permission/i.test(m)) return 'Keine Berechtigung für diese Familie.';
+  if (e?.code === '42501' || /row-level security|permission/i.test(m)) return 'Das darfst du hier nicht ändern.';
   if (/quota|exceed|too large|payload/i.test(m)) return 'Der Speicher ist voll oder die Datei ist zu groß.';
   return 'Speichern hat nicht geklappt. Bitte noch einmal versuchen.';
 }

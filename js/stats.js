@@ -1,4 +1,4 @@
-/* Tab Statistik: ein Zeitraum zum Blättern, für die ganze Familie oder eine Person. */
+/* Tab Statistik: ein Zeitraum zum Blättern, für alle oder eine Person. */
 import { esc, eur, eurRound, icon, chevron, catIcon, category, today, monthLabel, monthName, MONTHS_SHORT } from './util.js';
 import { state, memberName, groupName, expenses } from './state.js';
 import { addMonths, monthOf } from './series.js';
@@ -73,8 +73,8 @@ export function statsView() {
   return `<h1 class="large-title">Statistik</h1>
     <div class="seg-wrap"><div class="seg">${PERIODS.map(([v, l]) => `<button class="${period === v ? 'on' : ''}" aria-pressed="${period === v}" data-act="stats-period" data-id="${v}">${l}</button>`).join('')}</div></div>
     <div class="chips">
-      ${selectChip('sPerson', person ? `Nur ${memberName(person)}` : 'Ganze Familie', person, [['', 'Ganze Familie'], ...state.members.map((m) => [m.id, `Nur ${m.name}`])])}
-      ${state.groups.length ? selectChip('sGroup', group ? groupName(group) : 'Alle Gruppen', group, [['', 'Alle Gruppen'], ...state.groups.map((g) => [g.id, g.name])]) : ''}
+      ${selectChip('sPerson', person ? `Nur ${memberName(person)}` : 'Alle Personen', person, [['', 'Alle Personen'], ...state.members.map((m) => [m.id, `Nur ${m.name}`])])}
+      ${state.groups.length ? selectChip('sGroup', group ? groupName(group) : 'Alle Anlässe', group, [['', 'Alle Anlässe'], ...state.groups.map((g) => [g.id, g.name])]) : ''}
     </div>
     <div class="section"><div class="chart">
       ${period === 'all' ? '<div class="period"><h2>Gesamt</h2></div>' : `<div class="period">

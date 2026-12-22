@@ -1,7 +1,7 @@
-/* Die Tabs Übersicht, Einträge und Familie (Statistik: stats.js). */
+/* Die Tabs Übersicht, Einträge und Gruppe (Statistik: stats.js). */
 import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, dateLabel } from './util.js';
 import {
-  state, member, memberName, memberColor, activeMembers, me, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
+  state, member, memberName, memberColor, activeMembers, me, hasAccount, isOwner, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
 } from './state.js';
 import { monthOf, templates, isRunning } from './series.js';
 import { emptyState } from './ui.js';
@@ -46,16 +46,11 @@ function paymentRow(p) {
 
 const largeTitle = (t) => `<h1 class="large-title">${t}</h1>`;
 export const loading = (title) => `${largeTitle(title)}<div class="empty"><span class="spin big"></span>Lade Daten …</div>`;
-const onboarding = () => `${largeTitle('Willkommen')}
-  <p class="lead">Leg zuerst an, wer mitmacht. Danach könnt ihr Ausgaben eintragen und seht, wer wem etwas schuldet.</p>
-  <div class="section"><div class="list">
-    <button class="cell action" data-act="add-member">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Familienmitglied hinzufügen</span></span></button>
-  </div><p class="section-foot">Zum Beispiel: Mama, Papa, Lena. Mehrere Namen kannst du mit Komma trennen.</p></div>`;
-/** Platzhalter, solange Daten laden oder noch niemand angelegt ist – sonst null. */
-export function placeholder(title) {
-  if (!state.loaded.has('members')) return loading(title);
-  return activeMembers().length ? null : onboarding();
-}
+/** Platzhalter, solange die Daten laden; sonst null. */
+export const placeholder = (title) => (state.loaded.has('members') ? null : loading(title));
+const inviteCard = () => `<div class="section"><div class="list">
+    <button class="cell action" data-act="share-invite">${icon('share')}<span class="cell-main"><span class="cell-title">Andere einladen</span></span></button>
+  </div><p class="section-foot">Schick den Link an alle, die mitmachen. Wer ihn antippt, erstellt ein Konto und ist dabei.</p></div>`;
 
 /* ---------- Übersicht ---------- */
 export function overview() {
@@ -69,19 +64,11 @@ export function overview() {
   const thisMonth = expenses().filter((e) => monthOf(e.date) === ym);
   const total = thisMonth.reduce((s, e) => s + e.amount, 0);
 
-  let hero;
-  if (m) {
-    const v = net[m.id] || 0;
-    hero = `<button class="hero" data-act="statement" data-id="${esc(m.id)}">
+  const v = m ? net[m.id] || 0 : 0;
+  const hero = m ? `<button class="hero" data-act="statement" data-id="${esc(m.id)}">
       <span class="hero-label">${v > 0 ? 'Du bekommst noch' : v < 0 ? 'Du schuldest noch' : 'Dein Stand'}</span>
       <span class="hero-amount ${v > 0 ? 'pos' : v < 0 ? 'neg' : ''}">${eur(Math.abs(v))}</span>
-      <span class="hero-sub">${v ? '' : 'Alles ausgeglichen. '}<span class="link">So setzt sich das zusammen</span></span></button>`;
-  } else {
-    const unclaimed = state.uid ? activeMembers().filter((x) => !x.userId) : [];
-    hero = unclaimed.length ? `<div class="hero"><span class="hero-label">Wer bist du?</span>
-      <div class="hero-pick">${unclaimed.map((x) => `<button class="chip" data-act="claim" data-id="${esc(x.id)}">${avatar(x.id, 's')} ${esc(x.name)}</button>`).join('')}</div>
-      <span class="hero-sub">Danach siehst du hier, was du bekommst oder schuldest.</span></div>` : '';
-  }
+      <span class="hero-sub">${v ? '' : 'Alles ausgeglichen. '}<span class="link">So setzt sich das zusammen</span></span></button>` : '';
 
   const max = Math.max(1, ...Object.values(net).map(Math.abs));
   const people = Object.keys(net).filter((id) => member(id) && (!member(id).archived || net[id])).sort((a, b) => net[b] - net[a]);
@@ -89,6 +76,7 @@ export function overview() {
 
   return `${largeTitle('Übersicht')}
     ${hero}
+    ${activeMembers().length < 2 ? inviteCard() : ''}
     <div class="actions">
       <button class="btn primary" data-act="new-entry">${icon('plus')}Eintrag</button>
       <button class="btn" data-act="quick-scan">${icon('camera')}Bon scannen</button>
@@ -117,7 +105,7 @@ export function overview() {
     <div class="section">
       <div class="section-head"><h2>${monthName(ym)}</h2><a class="link" href="#statistik">Statistik</a></div>
       <div class="list">
-        <div class="cell"><span class="cell-main"><span class="cell-title">Ausgaben der Familie</span></span><span class="cell-value">${eur(total)}</span></div>
+        <div class="cell"><span class="cell-main"><span class="cell-title">Ausgaben gesamt</span></span><span class="cell-value">${eur(total)}</span></div>
         ${m ? `<div class="cell"><span class="cell-main"><span class="cell-title">Davon dein Anteil</span></span><span class="cell-value">${eur(thisMonth.reduce((s, e) => s + (e.shares?.[m.id] || 0), 0))}</span></div>` : ''}
       </div>
     </div>
@@ -149,7 +137,7 @@ export function entriesView(root) {
     selectChip('fMonth', f.month ? monthLabel(f.month) : 'Monat', f.month, [['', 'Alle Monate'], ...months.map((k) => [k, monthLabel(k)])]),
     selectChip('fCat', kind || (f.cat ? category(f.cat).name : 'Art'), f.cat, [['', 'Alle Arten'], ...KINDS, ...CATEGORIES.map((c) => [c.id, c.name])]),
     selectChip('fPerson', f.person ? memberName(f.person) : 'Person', f.person, [['', 'Alle Personen'], ...state.members.map((x) => [x.id, x.name])]),
-    state.groups.length ? selectChip('fGroup', f.group ? groupName(f.group) : 'Gruppe', f.group, [['', 'Alle Gruppen'], ...state.groups.map((g) => [g.id, g.name])]) : '',
+    state.groups.length ? selectChip('fGroup', f.group ? groupName(f.group) : 'Anlass', f.group, [['', 'Alle Anlässe'], ...state.groups.map((g) => [g.id, g.name])]) : '',
   ].join('');
   drawEntryList();
 }
@@ -174,37 +162,39 @@ export function drawEntryList() {
     : `<div class="section"><div class="list">${q || f.cat || f.person || f.month || f.group ? emptyState('search', 'Nichts gefunden', 'Versuch es mit einem anderen Suchwort oder Filter.') : emptyState('doc', 'Noch keine Einträge', 'Tippe oben rechts auf das Plus.')}</div></div>`;
 }
 
-/* ---------- Familie ---------- */
+/* ---------- Gruppe ---------- */
 export const navRow = (act, title, value = '', id = '') => `<button class="cell" data-act="${act}" ${id ? `data-id="${esc(id)}"` : ''}><span class="cell-main"><span class="cell-title">${title}</span></span><span class="cell-value">${esc(value)}</span>${chevron()}</button>`;
-export function familyView() {
-  if (!state.loaded.has('members')) return loading('Familie');
+const memberNote = (m) => (m.archived ? 'nicht mehr dabei' : !hasAccount(m) ? 'ohne Konto' : m.userId === state.household?.created_by ? 'verwaltet die Gruppe' : '');
+export function groupView() {
+  if (!state.loaded.has('members')) return loading('Gruppe');
   const members = [...state.members].sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || (a.order ?? 0) - (b.order ?? 0));
   const running = [...templates(state.expenses), ...templates(state.payments)].filter((t) => isRunning(t, monthOf(today()))).length;
-  return `${largeTitle('Familie')}
+  return `${largeTitle('Gruppe')}
+    <div class="section"><div class="list">
+      <button class="cell" data-act="switch-group"><span class="cell-main"><span class="cell-title"><b>${esc(state.household?.name || '')}</b></span></span><span class="cell-value">Wechseln</span>${chevron()}</button>
+    </div></div>
     <div class="section">
       <div class="section-head"><h2>Mitglieder</h2></div>
       <div class="list">
         ${members.map((x) => `<button class="cell" data-act="member" data-id="${esc(x.id)}">${avatar(x.id)}
-          <span class="cell-main"><span class="cell-title">${esc(x.name)}</span></span>
-          ${x.userId && x.userId === state.uid ? '<span class="badge tint">Du</span>' : x.archived ? '<span class="cell-value">archiviert</span>' : ''}${chevron()}</button>`).join('')}
-        <button class="cell action" data-act="add-member">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Mitglied hinzufügen</span></span></button>
+          <span class="cell-main"><span class="cell-title">${esc(x.name)}</span>${memberNote(x) ? `<span class="cell-sub">${memberNote(x)}</span>` : ''}</span>
+          ${x.userId && x.userId === state.uid ? '<span class="badge tint">Du</span>' : ''}${chevron()}</button>`).join('')}
+        <button class="cell action" data-act="share-invite">${icon('share')}<span class="cell-main"><span class="cell-title">Mitglied einladen</span></span></button>
       </div>
-      ${me() ? '' : '<p class="section-foot">Tippe auf deinen Namen und wähle „Das bin ich“, dann zeigt die Übersicht deinen Stand.</p>'}
+      <p class="section-foot">Verschickt einen Link. Wer ihn antippt, erstellt ein Konto und ist dabei. Schick ihn nur Leuten, die alle Einträge sehen dürfen.</p>
     </div>
     <div class="section">
       <div class="section-head"><h2>Verwalten</h2></div>
       <div class="list">
         ${navRow('series', 'Daueraufträge', running || 'keine')}
-        ${navRow('groups', 'Gruppen', state.groups.length || 'keine')}
-        ${navRow('rename-household', 'Name der Familie', state.household?.name || '')}
+        ${navRow('groups', 'Anlässe', state.groups.length || 'keine')}
+        ${navRow('rename-household', 'Name der Gruppe')}
+        ${navRow('add-member', 'Person ohne Konto hinzufügen')}
+        ${isOwner() ? navRow('renew-link', 'Einladungslink erneuern') : ''}
       </div>
     </div>
-    <div class="section">
-      <div class="section-head"><h2>Einladen</h2></div>
-      <div class="list">
-        <div class="cell"><span class="cell-main"><span class="cell-title">Einladungscode</span></span><span class="invite-code">${esc(state.household?.invite_code || '–')}</span></div>
-        <button class="cell action" data-act="share-invite">${icon('share')}<span class="cell-main"><span class="cell-title">Einladung senden</span></span></button>
-      </div>
-      <p class="section-foot">Wer den Code eingibt, sieht alle Einträge eurer Familie.</p>
-    </div>`;
+    <div class="section"><div class="list">
+      <button class="cell destructive" data-act="leave-group">Gruppe verlassen</button>
+      ${isOwner() ? '<button class="cell destructive" data-act="delete-group">Gruppe löschen</button>' : ''}
+    </div></div>`;
 }

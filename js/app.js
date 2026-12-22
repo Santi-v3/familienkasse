@@ -1,8 +1,8 @@
 /* Einstiegspunkt: Navigation, Aktionen, Start. */
-import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, MEMBER_COLORS } from './util.js';
-import { state, setPref, onChange, changed, member, memberName, me, allEntries, isIncome, groupName } from './state.js';
+import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, uid as newUid, MEMBER_COLORS } from './util.js';
+import { state, setPref, onChange, changed, member, memberName, me, hasAccount, isOwner, allEntries, currentBalances, isIncome, groupName } from './state.js';
 import { addMonths } from './series.js';
-import { overview, entriesView, drawEntryList, familyView, paymentTitle } from './views.js';
+import { overview, entriesView, drawEntryList, groupView, paymentTitle } from './views.js';
 import { statsView, statsMonth } from './stats.js';
 import { openEditor, saveEditor, editorDraft, editorIsOpen } from './editor.js';
 import { openExpense, editOpenExpense } from './detail.js';
@@ -16,14 +16,15 @@ import { send } from './push.js';
 import { openSheet, closeSheet, sheetOpen, refreshSheet, toast, promptBox, confirmBox, actionSheet, showPhoto } from './ui.js';
 import { save, patch, remove, errorText } from './data.js';
 import { openSupport, sendReport, reportCrash } from './support.js';
-import { installGuide, installText } from './install.js';
+import { installGuide } from './install.js';
 import { init as initBackend } from './backend.js';
+import { friendly } from './gate.js';
 
 const VIEWS = {
   uebersicht: { title: 'Übersicht', render: overview, add: true },
   eintraege: { title: 'Einträge', add: true },
   statistik: { title: 'Statistik', render: statsView },
-  familie: { title: 'Familie', render: familyView },
+  familie: { title: 'Gruppe', render: groupView },
   einstellungen: { title: 'Einstellungen', render: settingsView },
 };
 
@@ -43,6 +44,7 @@ onChange(draw);
 onChange(syncRecurring);
 
 function route() {
+  if (state.backend && location.hash.startsWith('#einladung=')) { location.reload(); return; } // Link bei offener App angetippt
   const h = location.hash.slice(1);
   state.view = VIEWS[h] ? h : 'uebersicht';
   draw();
@@ -127,12 +129,18 @@ const actions = {
   'support-send': sendReport,
   password: changePassword,
   'delete-account': deleteAccount,
-  claim: claimMember,
   member: (el) => memberMenu(el.dataset.id),
-  'add-member': addMembers,
-  groups: openGroups,
-  'add-group': addGroup,
-  'group-menu': (el) => groupMenu(el.dataset.id),
+  'add-member': addPerson,
+  'switch-group': switchGroup,
+  'open-group': (el) => { if (el.dataset.id === state.household.id) closeSheet(); else state.backend.group.open(el.dataset.id); },
+  'create-group': createGroup,
+  'open-invite': openInvite,
+  'leave-group': leaveGroup,
+  'delete-group': deleteGroup,
+  'renew-link': renewLink,
+  groups: openOccasions,
+  'add-group': addOccasion,
+  'group-menu': (el) => occasionMenu(el.dataset.id),
   'rename-household': renameHousehold,
   install: openInstall,
   'share-invite': shareInvite,
@@ -173,46 +181,82 @@ async function seriesMenu(col, id) {
   if (choice === 'end') endSeries(col, id);
 }
 
-/* ---------- Familie ---------- */
-async function claimMember(el) {
-  const id = el.dataset.id;
-  const old = me();
-  if (old) await patch('members', old.id, { userId: '' });
-  if (await patch('members', id, { userId: state.uid })) toast(`Hallo ${memberName(id)}!`);
-}
-async function addMembers() {
-  const input = await promptBox('Mitglied hinzufügen', '', 'Hinzufügen', 'Name, z. B. Oma', 'Mehrere Namen mit Komma trennen.');
-  if (!input) return;
-  let order = state.members.length;
-  for (const name of input.split(',').map((s) => s.trim()).filter(Boolean)) {
-    const id = `m-${crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + order}`;
-    await save('members', id, { name: name.slice(0, 40), color: MEMBER_COLORS[order % MEMBER_COLORS.length], order, archived: false, createdAt: new Date().toISOString() });
-    order += 1;
-  }
+/* ---------- Gruppe ---------- */
+/** Für Menschen ohne eigenes Handy, z. B. kleine Kinder. Wer ein Konto hat, kommt über den Einladungslink dazu. */
+async function addPerson() {
+  const name = await promptBox('Person ohne Konto', '', 'Hinzufügen', 'Name, z. B. Emil', 'Zum Beispiel ein Kind ohne Handy. Alle anderen lädst du über den Link ein. Bekommt die Person später ein Konto, kann sie ihren Platz beim Beitreten übernehmen.');
+  if (!name) return;
+  const order = state.members.length;
+  await save('members', `m-${newUid()}`, { name: name.slice(0, 40), color: MEMBER_COLORS[order % MEMBER_COLORS.length], order, archived: false, createdAt: new Date().toISOString() });
 }
 async function memberMenu(id) {
   const m = member(id); if (!m) return;
+  if (m.userId && m.userId === state.uid) { openProfile(); return; }
   const used = state.expenses.some((e) => e.paidBy === id || e.shares?.[id]) || state.payments.some((p) => p.from === id || p.to === id);
-  const mine = m.userId && m.userId === state.uid;
-  const options = [{ label: 'Umbenennen', value: 'rename' }];
-  if (mine) options.push({ label: 'Nicht mehr „Das bin ich“', value: 'unclaim' });
-  else if (!m.userId && state.uid) options.push({ label: 'Das bin ich', value: 'claim' });
-  if (m.archived) options.push({ label: 'Wieder aktivieren', value: 'unarchive' });
-  else options.push(used ? { label: 'Archivieren', value: 'archive', danger: true } : { label: 'Entfernen', value: 'delete', danger: true });
-  const choice = await actionSheet(m.name, options, used && !m.archived ? 'Archivierte Mitglieder tauchen bei neuen Ausgaben nicht mehr auf. Alte Einträge bleiben erhalten.' : '');
-  if (choice === 'rename') { const n = await promptBox('Umbenennen', m.name); if (n) await patch('members', id, { name: n.slice(0, 40) }); }
-  else if (choice === 'claim') await claimMember({ dataset: { id } });
-  else if (choice === 'unclaim') await patch('members', id, { userId: '' });
+  const options = [{ label: 'Abrechnung ansehen', value: 'statement' }];
+  if (hasAccount(m)) { if (isOwner()) options.push({ label: 'Aus der Gruppe entfernen', value: 'kick', danger: true }); }
+  else {
+    options.push({ label: 'Umbenennen', value: 'rename' });
+    if (m.archived) options.push({ label: 'Wieder aktivieren', value: 'unarchive' });
+    else options.push(used ? { label: 'Nicht mehr dabei', value: 'archive', danger: true } : { label: 'Entfernen', value: 'delete', danger: true });
+  }
+  const choice = await actionSheet(m.name, options, !hasAccount(m) && used && !m.archived ? '„Nicht mehr dabei“: taucht bei neuen Ausgaben nicht mehr auf, alte Einträge bleiben erhalten.' : '');
+  if (choice === 'statement') openStatement(id);
+  else if (choice === 'rename') { const n = await promptBox('Umbenennen', m.name); if (n) await patch('members', id, { name: n.slice(0, 40) }); }
   else if (choice === 'archive') await patch('members', id, { archived: true });
   else if (choice === 'unarchive') await patch('members', id, { archived: false });
   else if (choice === 'delete' && (await confirmBox(`${m.name} entfernen?`, '', 'Entfernen', true))) await remove('members', id);
+  else if (choice === 'kick' && (await confirmBox(`${m.name} entfernen?`, `${openAmount(id)}${m.name} sieht die Gruppe danach nicht mehr. Alte Einträge bleiben erhalten.`, 'Entfernen', true))) {
+    if (await inGroup('leave', m.userId)) { state.backend.store.load?.(); toast(`${m.name} ist nicht mehr dabei. Erneuere auch den Einladungslink.`); }
+  }
 }
-function openGroups() {
+const openAmount = (id) => { const c = currentBalances()[id] || 0; return c ? `Es sind noch ${eur(Math.abs(c))} offen. ` : ''; };
+
+/** Ruft eine Gruppen-Funktion auf; meldet Fehler verständlich. @returns {Promise<any>} false bei Fehler */
+async function inGroup(action, ...args) {
+  const fn = state.backend.group[action];
+  if (!fn) { toast('In der Demo nicht möglich'); return false; }
+  try { return (await fn(...args)) ?? true; } catch (e) { console.error(e); toast(friendly(e)); return false; }
+}
+function switchGroup() {
   openSheet({
-    id: 'groups', title: 'Gruppen', left: 'Schließen',
+    id: 'switch', title: 'Gruppen', left: 'Schließen',
+    body: () => `<div class="section"><div class="list">
+      ${state.backend.groups.map((g) => `<button class="cell" data-act="open-group" data-id="${esc(g.id)}"><span class="cell-main"><span class="cell-title">${esc(g.id === state.household.id ? state.household.name : g.name)}</span></span>${g.id === state.household.id ? `<span class="current">${icon('check')}</span>` : chevron()}</button>`).join('')}
+      <button class="cell action" data-act="create-group">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Neue Gruppe</span></span></button>
+      <button class="cell action" data-act="open-invite">${icon('inbox')}<span class="cell-main"><span class="cell-title">Einladungslink einfügen</span></span></button>
+    </div><p class="section-foot">Jede Gruppe hat eigene Mitglieder, Einträge und Kontostände, z. B. Familie, WG oder Freunde.</p></div>`,
+  });
+}
+async function createGroup() {
+  const name = await promptBox('Neue Gruppe', '', 'Anlegen', 'z. B. WG oder Freunde');
+  if (name) await inGroup('create', name.slice(0, 60));
+}
+async function openInvite() {
+  const text = await promptBox('Einladungslink einfügen', '', 'Öffnen', 'https://…', 'Kopiere den Link aus der Nachricht und füge ihn hier ein.');
+  if (text && (await inGroup('join', text)) === false && state.backend.group.join) toast('Das ist kein Einladungslink.');
+}
+async function leaveGroup() {
+  const others = state.members.filter((m) => hasAccount(m) && m.userId !== state.uid).length;
+  const text = others ? `${openAmount(me()?.id)}Du siehst die Gruppe danach nicht mehr. Deine Einträge bleiben für die anderen erhalten.` : 'Außer dir hat hier niemand ein Konto. Die Gruppe wird mit allen Einträgen gelöscht.';
+  if (await confirmBox('Gruppe verlassen?', text, 'Verlassen', true)) await inGroup('leave');
+}
+async function deleteGroup() {
+  if (await confirmBox(`„${state.household.name}“ löschen?`, 'Alle Einträge werden für alle Mitglieder endgültig gelöscht.', 'Löschen', true)) await inGroup('delete');
+}
+async function renewLink() {
+  if (!(await confirmBox('Einladungslink erneuern?', 'Der bisherige Link gilt dann nicht mehr. Wer schon dabei ist, bleibt dabei.', 'Erneuern'))) return;
+  const code = await inGroup('renewLink');
+  if (code) { state.household = { ...state.household, invite_code: code }; toast('Neuer Link ist aktiv'); }
+}
+
+/* ---------- Anlässe (heißen in der Datenbank groups) ---------- */
+function openOccasions() {
+  openSheet({
+    id: 'groups', title: 'Anlässe', left: 'Schließen',
     body: () => `<div class="section"><div class="list">
       ${state.groups.map((g) => `<button class="cell" data-act="group-menu" data-id="${esc(g.id)}"><span class="cell-main"><span class="cell-title">${esc(g.name)}</span></span><span class="cell-value">${state.expenses.filter((e) => e.group === g.id && !e.hidden).length}</span>${chevron()}</button>`).join('')}
-      <button class="cell action" data-act="add-group">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Gruppe hinzufügen</span></span></button>
+      <button class="cell action" data-act="add-group">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Anlass hinzufügen</span></span></button>
     </div><p class="section-foot">Fasst Ausgaben zusammen, z. B. „Urlaub 2027“. In Einträge und Statistik kannst du danach filtern. Der Kontostand rechnet immer mit allem.</p></div>`,
   });
 }
@@ -224,17 +268,17 @@ function openInstall() {
       <p class="section-foot">Auf dem Home-Bildschirm läuft die Familienkasse im Vollbild und man bleibt angemeldet.</p></div>`,
   });
 }
-async function addGroup() {
-  const name = await promptBox('Neue Gruppe', '', 'Anlegen', 'z. B. Urlaub 2026');
+async function addOccasion() {
+  const name = await promptBox('Neuer Anlass', '', 'Anlegen', 'z. B. Urlaub 2027');
   if (name) await save('groups', `g-${Date.now().toString(36)}`, { name: name.slice(0, 40), createdAt: new Date().toISOString() });
 }
-async function groupMenu(id) {
+async function occasionMenu(id) {
   const g = state.groups.find((x) => x.id === id); if (!g) return;
-  const choice = await actionSheet(g.name, [{ label: 'Umbenennen', value: 'rename' }, { label: 'Gruppe löschen', value: 'delete', danger: true }]);
-  if (choice === 'rename') { const n = await promptBox('Gruppe umbenennen', g.name); if (n) await patch('groups', id, { name: n.slice(0, 40) }); }
+  const choice = await actionSheet(g.name, [{ label: 'Umbenennen', value: 'rename' }, { label: 'Anlass löschen', value: 'delete', danger: true }]);
+  if (choice === 'rename') { const n = await promptBox('Anlass umbenennen', g.name); if (n) await patch('groups', id, { name: n.slice(0, 40) }); }
   if (choice === 'delete') {
     const n = state.expenses.filter((e) => e.group === id).length;
-    if (!(await confirmBox('Gruppe löschen?', n ? `Die ${n} Ausgaben bleiben erhalten und gehören danach zu keiner Gruppe.` : '', 'Löschen', true))) return;
+    if (!(await confirmBox('Anlass löschen?', n ? `Die ${n} Ausgaben bleiben erhalten und gehören danach zu keinem Anlass.` : '', 'Löschen', true))) return;
     for (const e of state.expenses.filter((x) => x.group === id)) await patch('expenses', e.id, { group: '' });
     for (const p of state.payments.filter((x) => x.group === id)) await patch('payments', p.id, { group: '' });
     await remove('groups', id);
@@ -243,7 +287,7 @@ async function groupMenu(id) {
   }
 }
 async function renameHousehold() {
-  const n = await promptBox('Name der Familie', state.household?.name || '');
+  const n = await promptBox('Name der Gruppe', state.household?.name || '');
   if (!n) return;
   try { state.household = await state.backend.updateHousehold({ name: n.slice(0, 40) }); changed(); } catch { toast('Umbenennen hat nicht geklappt.'); }
 }
@@ -257,8 +301,9 @@ async function share(data, fallbackText, doneMsg) {
   try { await navigator.clipboard.writeText(fallbackText); toast(doneMsg); } catch { toast('Teilen ist hier nicht möglich.'); }
 }
 function shareInvite() {
-  const text = `Komm in unsere Familienkasse „${state.household?.name || 'Familie'}“!\n\nSo installierst du die App:\n${installText(appUrl())}\n\nDann „Konto erstellen“ antippen und diesen Einladungscode eingeben: ${state.household?.invite_code || ''}`;
-  share({ title: 'Familienkasse', text }, text, 'Einladung kopiert – jetzt z. B. in WhatsApp einfügen.');
+  if (!state.backend.inviteLink) { toast('In der Demo nicht möglich'); return; }
+  const text = `Komm in unsere Gruppe „${state.household.name}“ in der Familienkasse. Tippe auf den Link und erstelle dein Konto, dann bist du dabei:\n${state.backend.inviteLink(state.household)}`;
+  share({ text }, text, 'Einladung kopiert, jetzt z. B. in WhatsApp einfügen');
 }
 async function shareVideo() {
   const url = new URL('media/anleitung.mp4', appUrl()).href;
@@ -271,7 +316,7 @@ async function shareVideo() {
 function exportCsv() {
   const q = (v) => { v = String(v ?? ''); return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
   const money = (c) => centsToInput(c);
-  const rows = [['Datum', 'Art', 'Titel', 'Kategorie', 'Gruppe', 'Betrag', 'Bezahlt von', 'Aufteilung', 'Notizen']];
+  const rows = [['Datum', 'Art', 'Titel', 'Kategorie', 'Anlass', 'Betrag', 'Bezahlt von', 'Aufteilung', 'Notizen']];
   for (const x of allEntries()) {
     if (x.type === 'expense') rows.push([x.date, 'Ausgabe', x.title, category(x.cat).name, groupName(x.group), money(x.amount), memberName(x.paidBy), Object.entries(x.shares || {}).map(([k, v]) => `${memberName(k)}: ${money(v)}`).join(', '), x.notes]);
     else rows.push([x.date, isIncome(x) ? 'Geldeingang' : 'Geldübergabe', paymentTitle(x), '', '', money(x.amount), isIncome(x) ? '' : memberName(x.from), isIncome(x) ? `bei ${memberName(x.to)}, gehört ${memberName(x.from)}` : '', x.note]);
@@ -286,10 +331,10 @@ function exportCsv() {
   toast(`${rows.length - 1} Einträge exportiert`);
 }
 async function clearDemo() {
-  if (!(await confirmBox('Beispieldaten entfernen?', 'Alle Beispiel-Einträge, -Mitglieder und -Gruppen werden gelöscht. Eure eigenen Einträge bleiben.', 'Entfernen', true))) return;
+  if (!(await confirmBox('Beispieldaten entfernen?', 'Alle Beispiel-Einträge, -Personen und -Anlässe werden gelöscht. Eure eigenen Einträge bleiben.', 'Entfernen', true))) return;
   for (const col of ['expenses', 'payments']) for (const x of state[col].filter((y) => y.demo)) await remove(col, x.id);
   const used = (id) => state.expenses.some((e) => !e.demo && (e.paidBy === id || e.shares?.[id])) || state.payments.some((p) => !p.demo && (p.from === id || p.to === id));
-  for (const m of state.members.filter((x) => x.demo && !used(x.id))) await remove('members', m.id);
+  for (const m of state.members.filter((x) => x.demo && x.userId !== state.uid && !used(x.id))) await remove('members', m.id);
   for (const g of state.groups.filter((x) => x.demo && !state.expenses.some((e) => !e.demo && e.group === x.id))) await remove('groups', g.id);
   toast('Beispieldaten entfernt');
 }
@@ -329,7 +374,7 @@ async function start() {
   refreshPush();
 }
 // Bleibt die App über Nacht offen, beim Zurückkehren Datum und fällige Daueraufträge auffrischen
-// und Einstellungen der Familie nachladen (sie laufen nicht über die Live-Daten).
+// und Einstellungen der Gruppe nachladen (sie laufen nicht über die Live-Daten).
 let drawnOn = today();
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !state.backend) return;

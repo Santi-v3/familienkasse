@@ -1,6 +1,6 @@
 /* Tab Einstellungen: Profil, Mitteilungen, Aufteilen, Darstellung, Daten, Konto. */
 import { esc, icon, chevron, MEMBER_COLORS } from './util.js';
-import { state, prefs, setPref, changed, me, member, memberColor, activeMembers } from './state.js';
+import { state, prefs, setPref, changed, me, memberColor } from './state.js';
 import { openSheet, toast, promptBox, alertBox, confirmBox } from './ui.js';
 import { patch, uploadPhoto, deletePhoto } from './data.js';
 import { canPush, pushState, enablePush, disablePush, syncPushPrefs } from './push.js';
@@ -21,12 +21,11 @@ export function settingsView() {
   const demo = [...state.members, ...state.groups, ...state.expenses, ...state.payments].some((x) => x.demo);
   return `<h1 class="large-title">Einstellungen</h1>
     ${m ? `<div class="section"><div class="list"><button class="cell profile" data-act="profile">${avatar(m.id, 'l')}
-        <span class="cell-main"><span class="cell-title">${esc(m.name)}</span><span class="cell-sub">Name, Foto und Farbe</span></span>${chevron()}</button></div></div>`
-    : activeMembers().some((x) => !x.userId) ? section('Wer bist du?', activeMembers().filter((x) => !x.userId).map((x) => `<button class="cell" data-act="claim" data-id="${esc(x.id)}">${avatar(x.id)}<span class="cell-main"><span class="cell-title">${esc(x.name)}</span></span>${chevron()}</button>`).join(''), 'Wähle deinen Namen, dann kannst du dein Profil bearbeiten.') : ''}
+        <span class="cell-main"><span class="cell-title">${esc(m.name)}</span><span class="cell-sub">Name, Foto und Farbe</span></span>${chevron()}</button></div></div>` : ''}
     ${pushSection()}
     ${section('Aufteilen',
     toggle('simplify', 'Schulden zusammenfassen', state.household?.settings?.simplify),
-    'Aus: Jeder zahlt direkt an die Person, die für ihn ausgelegt hat. An: Die App verrechnet über mehrere Personen, damit weniger Überweisungen nötig sind. Gilt für die ganze Familie.')}
+    'Aus: Jeder zahlt direkt an die Person, die für ihn ausgelegt hat. An: Die App verrechnet über mehrere Personen, damit weniger Überweisungen nötig sind. Gilt für die ganze Gruppe.')}
     ${section('', toggle('suggest', 'Letzte Aufteilung vorschlagen', prefs.suggest), 'Zeigt beim Eintragen einen Knopf mit den Anteilen vom letzten Mal, z. B. „Mama 2, Papa 1“. Gilt nur auf diesem Gerät.')}
     ${section('Darstellung', `<div class="cell"><div class="seg grow">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button class="${prefs.theme === v ? 'on' : ''}" aria-pressed="${prefs.theme === v}" data-act="theme" data-id="${v}">${l}</button>`).join('')}</div></div>`,
     'Die Schriftgröße übernimmt die App vom iPhone: Einstellungen → Anzeige & Helligkeit → Textgröße.')}
@@ -101,7 +100,7 @@ export function openProfile() {
           ${m.photo ? '<button class="cell destructive" data-act="remove-photo">Foto entfernen</button>' : ''}
         </div></div>
         <div class="section"><div class="section-head"><h2>Farbe</h2></div><div class="list"><div class="cell swatches">${MEMBER_COLORS.map((c, i) => `<button class="${memberColor(m.id) === c ? 'on' : ''}" style="background:${c}" data-act="my-color" data-id="${c}" aria-label="Farbe ${i + 1}">${icon('check')}</button>`).join('')}</div></div>
-        <p class="section-foot">Name, Foto und Farbe sehen alle in der Familie.</p></div>`;
+        <p class="section-foot">Dein Name gilt in allen deinen Gruppen. Foto und Farbe gelten nur in dieser.</p></div>`;
     },
   });
 }
@@ -117,7 +116,8 @@ export async function removeProfilePhoto() { const m = me(); if (await patch('me
 export const setMyColor = (color) => patch('members', me().id, { color });
 export async function renameMe() {
   const n = await promptBox('Dein Name', me().name);
-  if (n) patch('members', me().id, { name: n.slice(0, 40) });
+  if (!n || !(await patch('members', me().id, { name: n.slice(0, 40) }))) return;
+  try { await state.backend.setName?.(n.slice(0, 40)); } catch (e) { console.error(e); toast('Der Name ist erst in dieser Gruppe geändert.'); }
 }
 /** Quadratischer Ausschnitt aus der Mitte. */
 async function cropSquare(file, size) {
@@ -141,11 +141,9 @@ export async function changePassword() {
 }
 export async function deleteAccount() {
   if (!state.backend.deleteAccount) { toast('In der Demo nicht möglich'); return; }
-  if (!(await confirmBox('Konto endgültig löschen?', 'Du kannst dich danach nicht mehr anmelden. Die Einträge der Familie bleiben erhalten, auch deine.', 'Löschen', true))) return;
-  const m = me();
+  if (!(await confirmBox('Konto endgültig löschen?', 'Du kannst dich danach nicht mehr anmelden. Deine Einträge bleiben für die anderen erhalten. Gruppen, in denen nur du bist, werden gelöscht.', 'Löschen', true))) return;
   try {
     await disablePush().catch(() => {});
-    if (m) await patch('members', m.id, { userId: '' });
     await state.backend.deleteAccount();
-  } catch (e) { if (m && member(m.id)) await patch('members', m.id, { userId: state.uid }); setupHint(e); }
+  } catch (e) { setupHint(e); }
 }

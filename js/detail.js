@@ -34,7 +34,7 @@ function detailBody(id) {
       ${row('Bezahlt von', memberName(e.paidBy))}
       ${row('Datum', longDate(e.date))}
       ${row('Kategorie', category(e.cat).name)}
-      ${e.group && groupName(e.group) ? row('Gruppe', groupName(e.group)) : ''}
+      ${e.group && groupName(e.group) ? row('Anlass', groupName(e.group)) : ''}
     </div></div>
     <div class="section">
       <div class="section-head"><h2>Aufteilung</h2><span class="muted small">${MODE_LABEL[e.split?.mode] || ''}</span></div>

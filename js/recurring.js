@@ -96,7 +96,7 @@ export async function setUntil(col, id, until) {
   if (await save(col, id, until ? { ...t, until } : t)) toast(until ? `Endet nach ${monthLabel(until)}` : 'Läuft ohne Ende weiter');
 }
 
-/* ---------- Liste im Familie-Tab ---------- */
+/* ---------- Liste im Gruppe-Tab ---------- */
 export function openSeriesList() {
   openSheet({ id: 'series', title: 'Daueraufträge', left: 'Schließen', body: listBody });
 }

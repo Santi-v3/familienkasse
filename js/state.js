@@ -4,14 +4,14 @@ import { balances, settleUp, directDebts } from './money.js';
 
 export const state = {
   members: [],
-  groups: [],
+  groups: [],             // Anlässe wie „Urlaub 2027“ (heißen in der Datenbank groups)
   expenses: [],           // roh aus der Datenbank, inkl. verborgener Vorlagen
   payments: [],           // Geldübergaben und Geldeingänge
   loaded: new Set(),
   backend: null,          // Schnittstelle aus backend.js
   uid: null,
   email: '',
-  household: null,
+  household: null,        // die geöffnete Gruppe
   view: 'uebersicht',
   filter: { q: '', cat: '', person: '', group: '', month: '' },
   stats: { period: 'month', at: '', person: '', group: '' },
@@ -46,6 +46,9 @@ export const activeMembers = () => state.members
   .filter((m) => !m.archived)
   .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(b.name));
 export const me = () => (state.uid ? state.members.find((m) => m.userId === state.uid) : null);
+/** Hat diese Person ein eigenes Konto? Kinder z. B. können ohne Konto dabei sein. */
+export const hasAccount = (m) => Boolean(m?.userId);
+export const isOwner = () => state.household?.created_by === state.uid;
 export const groupName = (id) => state.groups.find((g) => g.id === id)?.name || '';
 
 /* ---------- Einträge ---------- */
@@ -60,8 +63,8 @@ export const allEntries = () => [
   ...payments().map((p) => ({ ...p, type: 'payment' })),
 ].sort(byNewest);
 
-/* Der Kontostand rechnet immer über ALLE Einträge. Würde er nach Gruppe
+/* Der Kontostand rechnet immer über ALLE Einträge. Würde er nach Anlass
    gefiltert, blieben nach einem Ausgleich scheinbar Schulden stehen. */
 export const currentBalances = () => balances(expenses(), payments(), activeMembers().map((m) => m.id));
-/** Offene Zahlungen: direkt von Person zu Person, oder zusammengefasst (Einstellung der Familie). */
+/** Offene Zahlungen: direkt von Person zu Person, oder zusammengefasst (Einstellung der Gruppe). */
 export const currentTransfers = () => (state.household?.settings?.simplify ? settleUp(currentBalances()) : directDebts(expenses(), payments()));

@@ -1,5 +1,5 @@
 /**
- * Anbindung an Supabase: Anmeldung, Familie (Haushalt), Daten, Fotos, Bon-Texterkennung.
+ * Anbindung an Supabase: Start, Gruppen, Daten, Fotos, Bon-Texterkennung (Anmeldebildschirme: gate.js).
  *
  * Nach außen gibt es eine kleine Dokument-Schnittstelle, die app.js nutzt:
  *   store.collection(name).onSnapshot(fn)   – Live-Liste
@@ -7,11 +7,13 @@
  * Zwischenspeicher und Warteschlange für unterwegs stecken in store.js. Dahinter liegt eine Tabelle `docs` (siehe supabase.sql), geschützt per Row Level Security.
  * Mit ?demo in der Adresse läuft dieselbe Schnittstelle rein im Browser mit Beispieldaten.
  */
-import { $, esc, store as local, today, uid as newUid } from './util.js';
+import { store as local, today, uid as newUid } from './util.js';
 import { addMonths, dateIn, monthOf } from './series.js';
 import { COLLECTIONS, createStore, isOffline, withTimeout } from './store.js';
 import { parseReceipt } from './receipt.js';
-import { installGuide, device, isInstalled } from './install.js';
+import {
+  run, friendly, hideGate, loginFlow, newPasswordFlow, nameFlow, inviteFlow, groupFlow, claimFlow, installFlow, retryScreen, setupScreen, inviteLink, readInvite,
+} from './gate.js';
 
 const CONFIG = window.FK_CONFIG || {};
 const TESSERACT = 'https://cdn.jsdelivr.net/npm/tesseract.js@7.0.0/dist/tesseract.min.js';
@@ -20,166 +22,8 @@ let sb = null;
 let statusFn = () => {};
 
 /* =========================================================================
-   Anmeldebildschirm
-   ========================================================================= */
-const gate = $('#gate');
-function showGate(html) {
-  gate.innerHTML = `<div class="gate-inner">
-    <img class="app-icon" src="icons/icon-192.png" alt="">
-    <h1>Familienkasse</h1>
-    ${html}</div>`;
-  gate.hidden = false;
-  gate.scrollTop = 0;
-  document.body.classList.add('locked');
-}
-function hideGate() { gate.hidden = true; gate.innerHTML = ''; }
-function message(text, ok = false) { const m = $('.gate-msg', gate); if (m) { m.textContent = text || ''; m.className = `gate-msg ${ok ? 'ok' : 'bad'}`; } }
-const busy = (form, on) => form.querySelectorAll('button,input').forEach((el) => { el.disabled = on; });
-
-function friendly(e) {
-  const m = String(e?.message || e || '');
-  if (/invalid login/i.test(m)) return 'E-Mail oder Passwort stimmt nicht.';
-  if (/already registered|already exists/i.test(m)) return 'Mit dieser E-Mail gibt es schon ein Konto. Bitte anmelden.';
-  if (/email not confirmed/i.test(m)) return 'Bitte zuerst die E-Mail bestätigen.';
-  if (/password/i.test(m) && /(6|8|short|weak|least)/i.test(m)) return 'Das Passwort ist zu kurz – bitte mindestens 8 Zeichen.';
-  if (/rate limit|too many/i.test(m)) return 'Zu viele Versuche. Bitte ein paar Minuten warten.';
-  if (isOffline(e)) return 'Keine Verbindung. Bitte Internet prüfen.';
-  if (/invite|code/i.test(m)) return 'Dieser Einladungscode stimmt nicht.';
-  return m || 'Etwas ist schiefgelaufen.';
-}
-
-const installHint = () => (device() !== 'other' && !isInstalled()
-  ? `<div class="section"><div class="section-head"><h2>Tipp: erst als App installieren</h2></div><div class="list">${installGuide()}</div></div>` : '');
-
-const FORMS = {
-  login: () => `<p class="lead">Melde dich an, um eure gemeinsame Kasse zu sehen.</p>
-    ${installHint()}
-    <form class="section" data-form="login">
-      <div class="list">
-        <label class="cell field"><span>E-Mail</span><input type="email" id="gEmail" autocomplete="username" inputmode="email" placeholder="name@beispiel.de" required></label>
-        <label class="cell field"><span>Passwort</span><input type="password" id="gPw" autocomplete="current-password" placeholder="Pflichtfeld" required></label>
-      </div>
-      <p class="gate-msg" role="alert"></p>
-      <button class="btn primary wide" style="margin-top:10px">Anmelden</button>
-    </form>
-    <div class="gate-links"><button data-g="signup">Neu hier? Konto erstellen</button><button data-g="forgot">Passwort vergessen?</button><a href="?demo">Ohne Konto ausprobieren (Demo)</a></div>`,
-  signup: () => `<p class="lead">Jedes Familienmitglied legt ein eigenes Konto an und tritt dann mit dem Einladungscode bei.</p>
-    ${installHint()}
-    <form class="section" data-form="signup">
-      <div class="list">
-        <label class="cell field"><span>E-Mail</span><input type="email" id="gEmail" autocomplete="username" inputmode="email" placeholder="name@beispiel.de" required></label>
-        <label class="cell field"><span>Passwort</span><input type="password" id="gPw" autocomplete="new-password" minlength="8" placeholder="mind. 8 Zeichen" required></label>
-      </div>
-      <p class="section-foot">Tipp: Das iPhone schlägt ein sicheres Passwort vor und merkt es sich – später reicht Face ID.</p>
-      <p class="gate-msg" role="alert"></p>
-      <button class="btn primary wide" style="margin-top:10px">Konto erstellen</button>
-    </form>
-    <div class="gate-links"><button data-g="login">Ich habe schon ein Konto</button></div>`,
-  forgot: () => `<p class="lead">Wir schicken dir einen Link zum Zurücksetzen.</p>
-    <form class="section" data-form="forgot">
-      <div class="list"><label class="cell field"><span>E-Mail</span><input type="email" id="gEmail" autocomplete="username" required></label></div>
-      <p class="section-foot">Kommt keine E-Mail an? Leg einfach ein neues Konto an und tritt mit dem Einladungscode wieder bei – alle Ausgaben bleiben erhalten.</p>
-      <p class="gate-msg" role="alert"></p>
-      <button class="btn primary wide" style="margin-top:10px">Link senden</button>
-    </form>
-    <div class="gate-links"><button data-g="login">Zurück zur Anmeldung</button></div>`,
-};
-
-function loginFlow(start = 'login') {
-  return new Promise((resolve) => {
-    const draw = (name) => showGate(FORMS[name]());
-    draw(start);
-    gate.onclick = (e) => { const b = e.target.closest('button[data-g]'); if (b) draw(b.dataset.g); };
-    gate.onsubmit = async (e) => {
-      e.preventDefault();
-      const form = e.target;
-      const email = $('#gEmail', gate).value.trim();
-      const password = $('#gPw', gate)?.value || '';
-      busy(form, true); message('');
-      try {
-        if (form.dataset.form === 'login') {
-          const { data, error } = await sb.auth.signInWithPassword({ email, password });
-          if (error) throw error;
-          finish(data.session);
-        } else if (form.dataset.form === 'signup') {
-          const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname } });
-          if (error) throw error;
-          if (data.session) finish(data.session);
-          else { draw('login'); $('#gEmail', gate).value = email; message('Fast geschafft: Bitte die E-Mail bestätigen und dann hier anmelden.', true); }
-        } else {
-          const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-          if (error) throw error;
-          message('Falls es das Konto gibt, ist die E-Mail unterwegs.', true);
-        }
-      } catch (err) { message(friendly(err)); } finally { if (form.isConnected) busy(form, false); }
-    };
-    function finish(session) { gate.onclick = gate.onsubmit = null; resolve(session); }
-  });
-}
-
-function newPasswordFlow() {
-  return new Promise((resolve) => {
-    showGate(`<p class="lead">Wähle ein neues Passwort.</p>
-      <form class="section"><div class="list"><label class="cell field"><span>Passwort</span><input type="password" id="gPw" autocomplete="new-password" minlength="8" required></label></div>
-      <p class="gate-msg" role="alert"></p><button class="btn primary wide" style="margin-top:10px">Speichern</button></form>`);
-    gate.onsubmit = async (e) => {
-      e.preventDefault(); busy(e.target, true);
-      const { error } = await sb.auth.updateUser({ password: $('#gPw', gate).value });
-      busy(e.target, false);
-      if (error) { message(friendly(error)); return; }
-      history.replaceState(null, '', location.pathname);
-      gate.onsubmit = null; resolve();
-    };
-  });
-}
-
-async function loadHouseholds() {
-  return run(sb.from('households').select('*').order('created_at'));
-}
-function householdFlow() {
-  return new Promise((resolve) => {
-    showGate(`<p class="lead">Fast fertig! Tritt der Kasse deiner Familie bei – oder leg eine neue an.</p>
-      <form class="section" data-form="join">
-        <div class="section-head"><h2>Einladungscode</h2></div>
-        <div class="list"><label class="cell"><input class="title-input code-input" id="gCode" autocomplete="off" autocapitalize="characters" placeholder="Code eingeben" aria-label="Einladungscode"></label></div>
-        <p class="section-foot">Den Code bekommst du von dem, der die Familienkasse angelegt hat.</p>
-        <button class="btn primary wide" style="margin-top:12px">Beitreten</button>
-      </form>
-      <form class="section" data-form="create">
-        <div class="section-head"><h2>Oder neu anfangen</h2></div>
-        <div class="list"><label class="cell field"><span>Name</span><input id="gName" value="Familie" autocomplete="off"></label></div>
-        <button class="btn wide" style="margin-top:12px">Neue Familienkasse anlegen</button>
-      </form>
-      <p class="gate-msg" role="alert"></p>
-      <div class="gate-links"><button data-g="out">Abmelden</button></div>`);
-    gate.onclick = (e) => { if (e.target.closest('[data-g="out"]')) sb.auth.signOut().then(() => location.reload()); };
-    gate.onsubmit = async (e) => {
-      e.preventDefault();
-      const form = e.target;
-      busy(form, true); message('');
-      try {
-        const call = form.dataset.form === 'join'
-          ? sb.rpc('join_household', { p_code: $('#gCode', gate).value.trim() })
-          : sb.rpc('create_household', { p_name: $('#gName', gate).value.trim() || 'Familie' });
-        const { data, error } = await call;
-        if (error) throw error;
-        gate.onclick = gate.onsubmit = null;
-        resolve(data);
-      } catch (err) { message(friendly(err)); } finally { if (form.isConnected) busy(form, false); }
-    };
-  });
-}
-
-/* =========================================================================
    Daten: Tabelle `docs` lesen, schreiben und live verfolgen
    ========================================================================= */
-/** Supabase wirft nicht, sondern liefert { error }. Hier wird daraus ein Fehler – auch nach Zeitüberschreitung. */
-async function run(query, ms) {
-  const { data, error, status } = await withTimeout(query, ms);
-  if (error) throw Object.assign(new Error(error.message || 'Fehler'), { code: error.code, status });
-  return data;
-}
-
 function remoteFor(householdId) {
   const row = (col, id, data) => ({ household_id: householdId, col, id, data, updated_at: new Date().toISOString() });
   return {
@@ -198,7 +42,7 @@ function remoteFor(householdId) {
   };
 }
 
-/** Zwischenspeicher im Browser, getrennt nach Person und Familie. */
+/** Zwischenspeicher im Browser, getrennt nach Person und Gruppe. */
 const CACHE = 'fk-daten';
 function cacheFor(key) {
   const url = `/__fk/${encodeURIComponent(key)}`;
@@ -225,7 +69,7 @@ function connect(store, householdId) {
 }
 
 /* =========================================================================
-   Fotos: privater Speicher je Familie, Anzeige über zeitlich begrenzte Links
+   Fotos: privater Speicher je Gruppe, Anzeige über zeitlich begrenzte Links
    ========================================================================= */
 function createPhotoStore(householdId) {
   const bucket = () => sb.storage.from('photos');
@@ -339,7 +183,8 @@ async function demoBackend() {
       return { doc: (id) => store.doc(`${c}/${id || newUid()}`), onSnapshot(fn) { subs[c].add(fn); setTimeout(() => fn(snapshotOf(maps[c]))); return () => subs[c].delete(fn); } };
     },
   };
-  const household = { id: 'demo', name: 'Familie Beispiel', invite_code: 'DEMO2026', settings: {} };
+  const household = { id: 'demo', name: 'Familie Beispiel', created_by: 'demo-user', settings: {} };
+  const group = Object.fromEntries(['open', 'create', 'join', 'leave', 'delete', 'renewLink'].map((k) => [k, null]));
   const blobs = new Map();
   new MutationObserver(() => {
     for (const img of document.querySelectorAll('img[data-photo]')) { const u = blobs.get(img.dataset.photo); if (u && img.getAttribute('src') !== u) img.src = u; }
@@ -350,7 +195,7 @@ async function demoBackend() {
   document.querySelector('.page').prepend(bar);
   return {
     store, uid: 'demo-user', email: 'demo@beispiel.de',
-    household,
+    household, groups: [household], group,
     assets: { async upload(b) { const id = `demo/${newUid()}`; blobs.set(id, URL.createObjectURL(b)); return { id }; }, async delete(id) { blobs.delete(id); } },
     scan, onStatus() {}, signOut() { location.href = './'; },
     async updateHousehold(fields) { return Object.assign(household, fields); },
@@ -372,12 +217,6 @@ async function callNotify(body) {
 /* =========================================================================
    Start
    ========================================================================= */
-/** Hinweis mit „Erneut versuchen“; kehrt erst nach dem Antippen zurück. */
-const retryScreen = (title, text) => new Promise((resolve) => {
-  showGate(`<div class="section" style="text-align:center"><h2>${esc(title)}</h2><p class="lead">${esc(text)}</p>
-    <button class="btn primary wide" data-retry>Erneut versuchen</button></div>`);
-  gate.onclick = (e) => { if (e.target.closest('[data-retry]')) { gate.onclick = null; resolve(); } };
-});
 /** Lädt die Seite nach einer verlorenen Anmeldung neu, aber nie zweimal kurz hintereinander. */
 async function restart() {
   const before = Number(sessionStorage.getItem('fk-restart') || 0);
@@ -386,10 +225,25 @@ async function restart() {
   location.reload();
 }
 
-function setupScreen(text) {
-  showGate(`<p class="lead">${esc(text)}</p>
-    <div class="section"><div class="list"><div class="cell"><span class="cell-main"><span class="cell-title wrap">Trage in <b>config.js</b> die Projekt-URL und den öffentlichen Schlüssel deines Supabase-Projekts ein (Anleitung in der README) und lade die Seite neu.</span></span></div></div></div>
-    <div class="gate-links"><a href="?demo">Demo mit Beispieldaten ansehen</a></div>`);
+const INVITE = 'fk-einladung';
+const loadHouseholds = () => run(sb.from('households').select('*').order('created_at'));
+
+/** Name des Kontos: aus dem Konto, sonst aus einer bestehenden Gruppe, sonst einmal fragen. */
+async function ownName(user) {
+  if (user.user_metadata?.name) return user.user_metadata.name;
+  const [mine] = await run(sb.from('docs').select('data').eq('col', 'members').eq('data->>userId', user.id).limit(1));
+  const name = mine?.data.name || await nameFlow(sb);
+  user.user_metadata = { ...user.user_metadata, name };
+  return name;
+}
+/** Stellt sicher, dass das Konto in der Gruppe genau eine Person ist (Beitritte von früher). */
+async function linkAccount(user, household) {
+  const mine = await run(sb.from('docs').select('id').eq('household_id', household.id).eq('col', 'members').eq('data->>userId', user.id).limit(1));
+  if (mine.length) return;
+  const p_member = await ownName(user);
+  const { people } = await run(sb.rpc('preview_group', { p_code: household.invite_code }));
+  const p_claim = people.length ? await claimFlow(household.name, people) : '';
+  await run(sb.rpc('ensure_me', { p_household: household.id, p_member, p_claim }));
 }
 
 export async function init() {
@@ -418,30 +272,54 @@ export async function init() {
     session = data.session; failure = error;
   } catch (e) { failure = e; }
   await new Promise((r) => { setTimeout(r); });
-  if (recovery && session) await newPasswordFlow();
+  if (recovery && session) await newPasswordFlow(sb);
   if (/access_token|type=signup/.test(location.hash)) history.replaceState(null, '', location.pathname);
+
+  // Einladung merken, bis sie angenommen oder abgelehnt ist, auch über Anmeldung und Neuladen hinweg
+  if (/einladung=/.test(location.hash)) {
+    local.set(INVITE, readInvite(location.hash));
+    history.replaceState(null, '', location.pathname);
+  }
 
   let user = session?.user;
   let household = null;
-  if (!user && last && failure && isOffline(failure)) ({ user, household } = last); // Funkloch ist kein Grund zum Abmelden
+  let groups = [];
+  let joined = false;
+  if (!user && last && failure && isOffline(failure)) { ({ user, household } = last); groups = last.groups || [household]; } // Funkloch ist kein Grund zum Abmelden
   while (!household) {
-    user ??= (await loginFlow()).user;
+    const invite = local.get(INVITE) || '';
+    user ??= (await loginFlow(sb, Boolean(invite))).user;
     try {
-      const households = await loadHouseholds();
-      if (!households.length) { await householdFlow(); continue; }
-      household = households.find((h) => h.id === local.get('fk-hh')) || households[0];
+      if (invite) {
+        const result = await inviteFlow(sb, { name: await ownName(user), code: invite });
+        local.set(INVITE, '');
+        if (result) { local.set('fk-hh', result.id); joined ||= result.joined; }
+      }
+      groups = await loadHouseholds();
+      if (!groups.length) {
+        const result = await groupFlow(sb, { name: await ownName(user) });
+        if (result.code) local.set(INVITE, result.code); else local.set('fk-hh', result.id);
+        continue;
+      }
+      const found = groups.find((h) => h.id === local.get('fk-hh')) || groups[0];
+      if (last?.linked !== `${user.id}/${found.id}`) await linkAccount(user, found);
+      household = found;
     } catch (e) {
-      if (isOffline(e) && last?.user.id === user.id) household = last.household;
+      if (isOffline(e) && last?.user.id === user.id) { household = last.household; groups = last.groups || [household]; }
       else if (isOffline(e)) await retryScreen('Keine Verbindung', 'Die App erreicht die Datenbank gerade nicht. Prüfe dein Internet und versuche es noch einmal.');
-      else { // Anmeldung ungültig, z. B. Konto gelöscht: sauber neu anmelden statt im Kreis
+      else if ([401, 403].includes(e.status) || /jwt/i.test(e.message)) { // Anmeldung ungültig, z. B. Konto gelöscht: sauber neu anmelden statt im Kreis
         console.error(e);
         await sb.auth.signOut({ scope: 'local' }).catch(() => {});
         user = null;
-      }
+      } else { console.error(e); await retryScreen('Das hat nicht geklappt', friendly(e)); }
     }
   }
+  if (joined) await installFlow();
   local.set('fk-hh', household.id);
-  const remember = (h) => local.set('fk-last', JSON.stringify({ user: { id: user.id, email: user.email }, household: h }));
+  const remember = (h) => {
+    groups = groups.map((g) => (g.id === h.id ? h : g));
+    local.set('fk-last', JSON.stringify({ user: { id: user.id, email: user.email }, household: h, groups, linked: `${user.id}/${h.id}` }));
+  };
   remember(household);
   hideGate();
   try { navigator.storage?.persist?.(); } catch { /* nicht überall verfügbar */ }
@@ -456,8 +334,10 @@ export async function init() {
   connect(store, household.id);
   started = true;
   const leave = async () => { leaving = true; local.set('fk-last', 'null'); await clearCache(); };
+  /** Andere Gruppe öffnen: neu starten, so bleiben die Daten der Gruppen sauber getrennt. */
+  const open = (id) => { leaving = true; local.set('fk-hh', id); location.reload(); };
   return {
-    store, uid: user.id, email: user.email, household,
+    store, uid: user.id, email: user.email, household, groups,
     assets: createPhotoStore(household.id),
     scan,
     onStatus(fn) { statusFn = fn; store.load(); },
@@ -476,9 +356,36 @@ export async function init() {
       return data;
     },
     async readHousehold() {
-      const h = (await loadHouseholds()).find((x) => x.id === household.id) || null;
-      if (h) remember(h);
+      groups = await loadHouseholds();
+      const h = groups.find((x) => x.id === household.id);
+      if (!h) { open(''); return household; } // aus der Gruppe entfernt oder Gruppe gelöscht
+      remember(h);
+      this.groups = groups;
       return h;
+    },
+    group: {
+      open,
+      async create(name) { open(await run(sb.rpc('create_group', { p_name: name, p_member: await ownName(user) }))); },
+      /** @returns {boolean} false, wenn im Text kein Einladungslink steckt */
+      join(text) {
+        const code = readInvite(text);
+        if (code) { local.set(INVITE, code); location.reload(); }
+        return Boolean(code);
+      },
+      /** @param {string} [userId]  fremdes Konto entfernen; ohne Angabe selbst verlassen */
+      async leave(userId) {
+        await run(sb.rpc('leave_group', { p_household: household.id, p_user: userId || null }));
+        if (!userId) open('');
+      },
+      async delete() { await run(sb.rpc('delete_group', { p_household: household.id })); open(''); },
+      renewLink: () => run(sb.rpc('reset_code', { p_household: household.id })),
+    },
+    inviteLink: (h) => inviteLink(h.invite_code),
+    /** Eigener Name, gilt in allen Gruppen. */
+    async setName(name) {
+      await run(sb.rpc('set_profile', { p_household: null, p_fields: { name } }));
+      await run(sb.auth.updateUser({ data: { name } }));
+      user.user_metadata = { ...user.user_metadata, name };
     },
     async changePassword(password) { const { error } = await sb.auth.updateUser({ password }); if (error) throw new Error(friendly(error)); },
     async deleteAccount() { const { error } = await sb.rpc('delete_account'); if (error) throw error; await this.signOut(); },

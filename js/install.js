@@ -35,13 +35,3 @@ export function installGuide(kind = device()) {
     <li><span>Nach unten wischen und ${icon('addSquare')} <b>„Zum Home-Bildschirm“</b> wählen.</span></li>
     <li><span><b>„Hinzufügen“</b> tippen – fertig. Ab jetzt über das neue Symbol öffnen.</span></li></ol></div>`;
 }
-
-/** Textfassung für die Einladung per WhatsApp & Co. */
-export function installText(url) {
-  return [
-    `1. Diesen Link in Safari öffnen: ${url}`,
-    '2. Unten auf „Teilen“ tippen → „Zum Home-Bildschirm“ → „Hinzufügen“',
-    '3. Ab jetzt über das neue Symbol öffnen',
-    '(Android: Link in Chrome öffnen, oben rechts ⋮ → „App installieren“)',
-  ].join('\n');
-}

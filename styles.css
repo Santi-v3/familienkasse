@@ -143,7 +143,6 @@ button.cell:active, a.cell:active, label.cell:active { background: var(--pressed
 .badge.tint { background: var(--tint-soft); color: var(--tint); }
 
 /* ---------- Übersicht ---------- */
-.hero-pick { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 14px; }
 .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0 var(--side) 28px; }
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -350,7 +349,8 @@ input::placeholder, textarea::placeholder { color: var(--label3); }
 .gate-msg { margin: 10px 20px 0; text-align: center; font-size: .9rem; min-height: 1.2em; }
 .gate-msg.bad { color: var(--neg); }
 .gate-msg.ok { color: var(--pos); }
-.code-input { text-transform: uppercase; letter-spacing: .2em; font-variant-numeric: tabular-nums; }
+.gate .section.center { padding: 0 var(--side); }
+.invite-name { font-size: 1.5rem; }
 
 /* ---------- Installationsanleitung mit Animation ---------- */
 .guide { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; padding: 16px; }
@@ -422,7 +422,6 @@ button.hero:active { background: var(--pressed); }
 .hero-label { font-size: 1rem; font-weight: 500; }
 .hero-amount { font-size: 2.6rem; font-weight: 700; letter-spacing: -.02em; margin: 4px 0 6px; font-variant-numeric: tabular-nums; line-height: 1.1; }
 .hero-sub { color: var(--label2); font-size: .9rem; }
-.hero .hero-pick { margin: 12px 0; }
 .link { color: var(--tint); }
 .section-foot { color: var(--label2); font-size: .82rem; margin: 8px 16px 0; line-height: 1.4; }
 .center { text-align: center; }
@@ -431,7 +430,6 @@ button.hero:active { background: var(--pressed); }
 .choice { padding-block: 14px; }
 .choice .cell-title { font-weight: 600; }
 .choice .cell-sub { font-size: .88rem; line-height: 1.35; }
-.invite-code { font-size: 1.15rem; font-weight: 700; letter-spacing: .1em; user-select: text; -webkit-user-select: text; }
 .struck { text-decoration: line-through; color: var(--label3); }
 .inline { display: inline-block; width: .9rem; height: .9rem; vertical-align: -2px; }
 .spin.big { display: block; width: 1.6rem; height: 1.6rem; margin: 0 auto 12px; }
@@ -487,3 +485,7 @@ img.av { object-fit: cover; }
 
 .rescue { position: fixed; inset: 0; z-index: 90; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; text-align: center; }
 .answer { font-size: .92rem; background: var(--fill); border-radius: 10px; padding: 8px 12px; margin: 4px 0; white-space: pre-wrap; }
+
+/* Geöffnete Gruppe in der Liste */
+.current { color: var(--tint); display: flex; }
+.current svg { width: 1.3rem; height: 1.3rem; }

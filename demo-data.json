@@ -2,6 +2,7 @@
  "members": {
   "m-mama": {
    "name": "Mama",
+   "userId": "demo-mama",
    "color": "#990f3d",
    "order": 0,
    "archived": false,
@@ -9,6 +10,7 @@
   },
   "m-papa": {
    "name": "Papa",
+   "userId": "demo-papa",
    "color": "#0d7680",
    "order": 1,
    "archived": false,
@@ -16,6 +18,7 @@
   },
   "m-lena": {
    "name": "Lena",
+   "userId": "demo-user",
    "color": "#e07b39",
    "order": 2,
    "archived": false,
