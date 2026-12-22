@@ -79,10 +79,13 @@ const DEVICES = [
 ];
 const startImages = DEVICES.flatMap(([w, h, dpr, bar]) => (w > 700 ? [[w, h], [h, w]] : [[w, h]]).map(([vw, vh]) => {
   const height = vh - bar;
+  const unit = Math.min(vw, height * 0.62, 560);
+  const y = bar + height * 0.44;
   return {
+    place: [y, unit, vh].map((v) => Number(v.toFixed(2))).join(' '), // liest index.html, damit die Begrüßung genau hier anschließt
     file: `icons/start/${vw * dpr}x${vh * dpr}.jpg`,
     media: `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${dpr}) and (orientation: ${vw < vh ? 'portrait' : 'landscape'})`,
-    job: { photo: 'zu', width: vw * dpr, height: vh * dpr, unit: Math.min(vw, height * 0.62, 560) * dpr, face: [(vw * dpr) / 2, (bar + height * 0.44) * dpr], fade: FADE, background: true, type: 'image/jpeg' },
+    job: { photo: 'zu', width: vw * dpr, height: vh * dpr, unit: unit * dpr, face: [(vw * dpr) / 2, y * dpr], fade: FADE, background: true, type: 'image/jpeg' },
   };
 }));
 const JOBS = {
@@ -106,6 +109,6 @@ const JOBS = {
   await browser.close();
   if (out) return;
   const index = path.join(root, 'index.html');
-  const links = startImages.map((x) => `<link rel="apple-touch-startup-image" href="${x.file}" media="${x.media}">\n`).join('');
+  const links = startImages.map((x) => `<link rel="apple-touch-startup-image" href="${x.file}" media="${x.media}" data-face="${x.place}">\n`).join('');
   fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace(/(<!-- Startbilder .*-->\n)[^]*?(<!-- Ende Startbilder -->)/, `$1${links}$2`));
 })();
