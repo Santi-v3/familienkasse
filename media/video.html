@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Familienkasse installieren – Anleitung</title>
+<link rel="stylesheet" href="../styles.css">
+<style>
+  /* Vorlage für das Anleitungs-Video (wird mit Playwright aufgenommen, siehe tools/record-video.js) */
+  html, body { height: 100%; }
+  body { margin: 0; background: #f2f2f7; color: #000; display: grid; grid-template-rows: auto 1fr auto; justify-items: center; font-family: var(--font); color-scheme: light; }
+  header { text-align: center; padding: 48px 24px 0; }
+  header img { width: 72px; height: 72px; border-radius: 17px; box-shadow: 0 6px 18px rgba(0,0,0,.12); }
+  header h1 { font-size: 34px; margin: 12px 0 0; }
+  .stage { display: grid; place-items: center; }
+  .stage .phone { transform: scale(2.45); }
+  .caps { position: relative; height: 150px; width: 100%; }
+  .cap { position: absolute; inset: 0 32px; text-align: center; font-size: 27px; font-weight: 600; line-height: 1.3; opacity: 0; animation: 12s infinite; }
+  .cap b { color: #007aff; }
+  .cap span { display: block; font-size: 17px; font-weight: 500; color: rgba(60,60,67,.6); margin-top: 6px; }
+  .c1 { animation-name: c1; } .c2 { animation-name: c2; } .c3 { animation-name: c3; }
+  @keyframes c1 { 0%, 24% { opacity: 1; } 27%, 100% { opacity: 0; } }
+  @keyframes c2 { 0%, 25% { opacity: 0; } 28%, 58% { opacity: 1; } 61%, 100% { opacity: 0; } }
+  @keyframes c3 { 0%, 59% { opacity: 0; } 62%, 97% { opacity: 1; } 100% { opacity: 0; } }
+</style>
+</head>
+<body>
+  <header><img src="../icons/icon-192.png" alt=""><h1>Familienkasse installieren</h1></header>
+  <div class="stage" id="stage"></div>
+  <div class="caps">
+    <p class="cap c1">1. In Safari auf <b>Teilen</b> tippen<span>unten in der Mitte (evtl. hinter ···)</span></p>
+    <p class="cap c2">2. <b>„Zum Home-Bildschirm“</b> wählen<span>dafür im Menü etwas nach unten wischen</span></p>
+    <p class="cap c3">3. <b>„Hinzufügen“</b> – fertig!<span>Ab jetzt die App über das neue Symbol öffnen</span></p>
+  </div>
+  <script type="module">
+    import { installGuide } from '../js/install.js';
+    // Nur das animierte Telefon aus der Anleitung übernehmen
+    const tmp = document.createElement('div');
+    tmp.innerHTML = installGuide('iphone');
+    const phone = tmp.querySelector('.phone');
+    phone.querySelector('.home img').src = '../icons/icon-192.png';
+    document.getElementById('stage').append(phone);
+  </script>
+</body>
+</html>

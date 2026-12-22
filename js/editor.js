@@ -1,0 +1,387 @@
+/* Ausgabe anlegen oder bearbeiten – inklusive Bon-Scan, Aufteilung nach
+   Anteilen oder Artikeln, Notizen, Fotos und Daueraufträgen. */
+import { $, $$, esc, eur, icon, parseCents, centsToInput, fmtNumber, today, CATEGORIES } from './util.js';
+import { state, member, memberName, memberColor, activeMembers, me } from './state.js';
+import { splitExpense, splitByItems } from './money.js';
+import { openSheet, closeSheet, toast } from './ui.js';
+import { save, newId, shrinkImage, uploadPhoto, deletePhoto } from './data.js';
+import { avatar } from './views.js';
+
+const MODES = [['equal', 'Gleich'], ['shares', 'Anteile'], ['items', 'Artikel'], ['exact', 'Beträge']];
+const HINTS = {
+  equal: 'Alle Ausgewählten zahlen gleich viel.',
+  shares: 'Mehr Anteile heißt mehr zahlen – gilt nur für diese Ausgabe.',
+  items: 'Jeder Artikel wird auf die Personen darunter verteilt, nach ihren Anteilen.',
+  exact: 'Trage für jede Person den genauen Betrag ein.',
+};
+
+/** Laufender Zustand des offenen Formulars (null = geschlossen). */
+let E = null;
+
+const normItem = (it) => ({
+  name: String(it?.name ?? '').slice(0, 80),
+  price: Math.round(Number(it?.price) || 0),
+  on: it?.on !== false,
+  who: Array.isArray(it?.who) ? it.who.filter(Boolean) : it?.who ? [it.who] : [],
+});
+
+/**
+ * @param {object|null} existing  vorhandene Ausgabe oder null für neu
+ * @param {{ draft?: object, scanFile?: File }} [opts]
+ */
+export function openEditor(existing = null, opts = {}) {
+  const d = opts.draft;
+  const src = d || existing || {};
+  const mine = me();
+  const people = [...activeMembers()];
+  for (const id of Object.keys(existing?.shares || {})) if (!people.some((p) => p.id === id) && member(id)) people.push(member(id));
+  const payer = src.paidBy || (mine && !mine.archived ? mine.id : people[0]?.id);
+  if (payer && !people.some((p) => p.id === payer) && member(payer)) people.push(member(payer));
+
+  let mode = d?.mode || existing?.split?.mode || 'shares';
+  const weights = Object.fromEntries(people.map((p) => [p.id, 1]));
+  const exact = {};
+  if (d) { Object.assign(weights, d.weights); Object.assign(exact, d.exact); }
+  else if (existing) {
+    const parts = existing.split?.parts || {};
+    if (mode === 'shares' || mode === 'items') Object.assign(weights, parts);
+    if (mode === 'exact' || mode === 'percent') { mode = 'exact'; for (const [id, c] of Object.entries(existing.shares || {})) exact[id] = centsToInput(c); }
+  }
+  const included = new Set(d?.included || (existing ? Object.keys(existing.split?.parts || existing.shares || {}) : people.map((p) => p.id)));
+
+  E = {
+    id: existing?.id || d?.id || null,
+    existing,
+    people: people.map((p) => p.id),
+    mode, weights, exact, included,
+    items: (src.items || []).map(normItem),
+    photos: [...(src.photos || [])],
+    original: [...(existing?.photos || [])],
+    fresh: [],
+    uploading: 0,
+  };
+
+  const groups = state.groups;
+  const isOccurrence = Boolean(existing?.fromRepeat);
+  openSheet({
+    id: 'editor',
+    title: E.id ? 'Ausgabe bearbeiten' : 'Neue Ausgabe',
+    left: 'Abbrechen', right: 'Sichern', rightAct: 'editor-save',
+    onClose: () => { if (E && !E.saved) E.fresh.forEach(deletePhoto); E = null; },
+    body: `
+      <div class="section"><div class="list">
+        <label class="cell action has-icon"><span class="icon" style="background:var(--tint)">${icon('camera')}</span>
+          <span class="cell-main"><span class="cell-title">Bon scannen</span><span class="cell-sub" id="scanInfo">Betrag, Datum und Artikel automatisch erkennen</span></span>
+          <input type="file" accept="image/*" id="scanIn" hidden></label>
+      </div></div>
+
+      <div class="amount-box">
+        <input id="eAmount" inputmode="decimal" placeholder="0,00" autocomplete="off" aria-label="Betrag in Euro" value="${esc(d ? d.amount : existing ? centsToInput(existing.amount) : '')}">
+        <div class="muted">Euro</div>
+      </div>
+
+      <div class="section"><div class="list">
+        <label class="cell"><input class="title-input" id="eTitle" placeholder="Wofür? z. B. Wocheneinkauf" value="${esc(src.title || '')}" autocomplete="off" aria-label="Wofür"></label>
+      </div></div>
+
+      <div class="section"><div class="list">
+        <label class="cell field"><span>Datum</span><input type="date" id="eDate" value="${esc(src.date || today())}"></label>
+        <label class="cell field"><span>Kategorie</span><select id="eCat">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === (src.cat || 'lebensmittel') ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
+        <label class="cell field"><span>Bezahlt von</span><select id="ePaid">${people.map((p) => `<option value="${esc(p.id)}" ${p.id === payer ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
+        ${groups.length ? `<label class="cell field"><span>Gruppe</span><select id="eGroup"><option value="">Keine</option>${groups.map((g) => `<option value="${esc(g.id)}" ${g.id === (src.group ?? (existing ? '' : state.group)) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>` : ''}
+        ${isOccurrence ? '' : `<label class="cell field"><span>Wiederholen</span><select id="eRepeat"><option value="">Nie</option><option value="monthly" ${src.repeat === 'monthly' ? 'selected' : ''}>Jeden Monat</option></select>${icon('chevronDown', 'chev')}</label>`}
+      </div>
+      ${isOccurrence ? '<p class="section-foot">Automatisch aus einem Dauerauftrag eingetragen.</p>' : '<p class="section-foot" id="repeatInfo"></p>'}
+      </div>
+
+      <div class="section">
+        <div class="section-head"><h2>Aufteilen</h2></div>
+        <div class="seg" id="eModes" style="margin-bottom:8px">${MODES.map(([v, l]) => `<button type="button" data-mode="${v}">${l}</button>`).join('')}</div>
+        <p class="section-foot" id="eHint" style="margin:0 4px 10px"></p>
+        <div class="list" id="ePeople"></div>
+        <p class="split-msg" id="eMsg" role="status"></p>
+      </div>
+
+      <div class="section">
+        <div class="section-head"><h2>Artikel</h2><span class="muted small" id="eItemSum"></span></div>
+        <div class="list" id="eItems"></div>
+        <p class="section-foot">Optional. Schalter aus = zahlt die Person, die bezahlt hat, selbst.</p>
+      </div>
+
+      <div class="section"><div class="list">
+        <label class="cell field stack"><span class="cell-sub">Notizen</span><textarea id="eNotes" rows="3" placeholder="z. B. Garantie bis 2028, Restgeld bei Lena">${esc(src.notes || '')}</textarea></label>
+      </div></div>
+
+      <div class="section">
+        <div class="section-head"><h2>Fotos</h2></div>
+        <div class="list"><div class="photos" id="ePhotos"></div></div>
+      </div>
+
+      ${E.id ? `<div class="section"><div class="list"><button class="cell destructive" data-act="delete-expense" data-id="${esc(E.id)}">Ausgabe löschen</button></div></div>` : ''}`,
+  });
+
+  const body = $('#sheetBody');
+  body.addEventListener('input', onInput);
+  body.addEventListener('change', onChange);
+  body.addEventListener('click', onClick);
+  drawPeople(); drawItems(); drawPhotos(); update();
+  if (opts.scanFile) scan(opts.scanFile);
+}
+
+/* ---------- Zeichnen ---------- */
+function drawPeople() {
+  const el = $('#ePeople'); if (!el) return;
+  $$('#eModes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === E.mode));
+  $('#eHint').textContent = HINTS[E.mode];
+  el.innerHTML = E.people.map((id) => {
+    const on = E.included.has(id);
+    let control = '';
+    if (on && (E.mode === 'shares' || E.mode === 'items')) {
+      control = `<span class="stepper"><button type="button" data-step="-1" data-id="${esc(id)}" aria-label="Weniger Anteile für ${esc(memberName(id))}">−</button><span class="share-val">${fmtNumber(E.weights[id] ?? 1)}</span><button type="button" data-step="1" data-id="${esc(id)}" aria-label="Mehr Anteile für ${esc(memberName(id))}">+</button></span>`;
+    } else if (on && E.mode === 'exact') {
+      control = `<input class="money-in" data-exact="${esc(id)}" inputmode="decimal" placeholder="0,00" value="${esc(E.exact[id] || '')}" aria-label="Betrag für ${esc(memberName(id))}">`;
+    }
+    return `<div class="cell person ${on ? '' : 'off'}">
+      <button type="button" class="pick ${on ? 'on' : ''}" data-toggle="${esc(id)}" aria-pressed="${on}">
+        <span class="check">${icon('check')}</span>${avatar(id)}
+        <span class="cell-main"><span class="cell-title">${esc(memberName(id))}</span><span class="cell-sub" data-amt="${esc(id)}"></span></span></button>
+      ${control}</div>`;
+  }).join('');
+}
+
+function drawItems() {
+  const el = $('#eItems'); if (!el) return;
+  const payer = $('#ePaid').value;
+  const people = [...E.included];
+  el.innerHTML = E.items.map((it, i) => {
+    const all = !it.who.length;
+    const chips = people.map((id) => {
+      const on = all || it.who.includes(id);
+      return `<button type="button" class="pchip ${on ? 'on' : ''}" style="--c:${esc(memberColor(id))}" data-item-who="${i}" data-id="${esc(id)}" aria-pressed="${on}">${esc(memberName(id))}</button>`;
+    }).join('');
+    return `<div class="cell item ${it.on ? '' : 'out'}">
+      <input type="checkbox" class="switch" data-item-on="${i}" ${it.on ? 'checked' : ''} aria-label="${esc(it.name || 'Artikel')} mit aufteilen">
+      <input class="item-name" data-item-name="${i}" value="${esc(it.name)}" placeholder="Artikel" aria-label="Artikel">
+      <input class="item-price" data-item-price="${i}" value="${it.price ? centsToInput(it.price) : ''}" inputmode="decimal" placeholder="0,00" aria-label="Preis">
+      <button type="button" class="del-x" data-item-del="${i}" aria-label="Artikel entfernen">${icon('x')}</button>
+      ${it.on ? (E.mode === 'items' ? `<div class="who">${chips}${all ? '' : `<button type="button" class="pchip" data-item-all="${i}">alle</button>`}</div>` : '')
+        : `<div class="who-note">zahlt ${esc(memberName(payer))} selbst</div>`}
+    </div>`;
+  }).join('') + `
+    <button type="button" class="cell action" data-item-add>${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Artikel hinzufügen</span></span></button>
+    <button type="button" class="cell action" data-item-total hidden><span class="cell-main"><span class="cell-title">Artikelsumme als Betrag übernehmen</span></span></button>`;
+  $$('#eItems .cell.action svg').forEach((s) => { s.style.width = '1.4rem'; s.style.height = '1.4rem'; });
+}
+
+function drawPhotos() {
+  const el = $('#ePhotos'); if (!el) return;
+  el.innerHTML = E.photos.map((p, i) => `<figure><img data-photo="${esc(p)}" alt="Foto" data-act="zoom"><button type="button" class="remove" data-photo-del="${i}" aria-label="Foto entfernen">${icon('x')}</button></figure>`).join('')
+    + Array.from({ length: E.uploading }, () => '<figure><span class="spin"></span></figure>').join('')
+    + `<label class="add">${icon('camera')}Foto<input type="file" accept="image/*" multiple id="photoIn" hidden></label>`;
+}
+
+/* ---------- Berechnen ---------- */
+function readParts() {
+  const parts = {};
+  for (const id of E.included) {
+    if (E.mode === 'equal') parts[id] = 1;
+    else if (E.mode === 'exact') { const c = parseCents(E.exact[id] || ''); parts[id] = Number.isNaN(c) ? (E.exact[id] ? NaN : 0) : c; }
+    else parts[id] = E.weights[id] ?? 1;
+  }
+  return parts;
+}
+function compute(total) {
+  const parts = readParts();
+  const r = E.mode === 'items'
+    ? splitByItems(total, E.items, parts, $('#ePaid').value)
+    : splitExpense(total, E.mode, parts);
+  return { ...r, parts };
+}
+function update() {
+  if (!E) return;
+  const total = parseCents($('#eAmount').value);
+  const r = compute(total);
+  for (const el of $$('[data-amt]')) {
+    const v = r.shares?.[el.dataset.amt];
+    el.textContent = !E.included.has(el.dataset.amt) ? 'nicht beteiligt' : total > 0 && v != null ? `zahlt ${eur(v)}` : '–';
+  }
+  const msg = $('#eMsg');
+  msg.className = 'split-msg' + (r.error && total > 0 ? ' bad' : '');
+  if (!(total > 0)) msg.textContent = 'Gib oben den Betrag ein.';
+  else if (r.error) msg.textContent = r.error;
+  else if (E.mode === 'items') msg.textContent = r.diff ? `Differenz zur Artikelsumme (${eur(r.diff)}, z. B. Rabatt) wird anteilig verteilt.` : 'Artikel ergeben genau den Betrag.';
+  else if (E.mode === 'equal') msg.textContent = `${eur(Math.floor(total / E.included.size))} pro Person`;
+  else msg.textContent = 'Passt – alles verteilt.';
+
+  const sum = E.items.reduce((s, i) => s + i.price, 0);
+  $('#eItemSum').textContent = E.items.length ? eur(sum) : '';
+  const useSum = $('[data-item-total]');
+  if (useSum) useSum.hidden = !(sum > 0 && sum !== total);
+  const rep = $('#repeatInfo');
+  if (rep) {
+    const on = $('#eRepeat')?.value === 'monthly';
+    const day = Number(($('#eDate').value || today()).slice(8, 10));
+    rep.textContent = on ? `Wird jeden Monat am ${day}. automatisch eingetragen (bei kürzeren Monaten am Monatsende).` : '';
+  }
+  return r;
+}
+function setMode(mode) {
+  if (!E || E.mode === mode) return;
+  E.mode = mode;
+  drawPeople(); drawItems(); update();
+}
+
+/* ---------- Eingaben ---------- */
+function onInput(e) {
+  const t = e.target;
+  if (t.dataset.exact) { E.exact[t.dataset.exact] = t.value; update(); return; }
+  if (t.dataset.itemName != null) { E.items[Number(t.dataset.itemName)].name = t.value.slice(0, 80); return; }
+  if (t.dataset.itemPrice != null) { const c = parseCents(t.value); E.items[Number(t.dataset.itemPrice)].price = Number.isNaN(c) ? 0 : c; update(); return; }
+  if (t.id === 'eAmount') update();
+}
+function onChange(e) {
+  const t = e.target;
+  if (t.id === 'scanIn' && t.files[0]) { scan(t.files[0]); t.value = ''; }
+  else if (t.id === 'photoIn' && t.files.length) { addPhotos([...t.files]); t.value = ''; }
+  else if (t.dataset.itemOn != null) { E.items[Number(t.dataset.itemOn)].on = t.checked; drawItems(); update(); }
+  else if (t.id === 'ePaid') { drawItems(); update(); }
+  else if (t.id === 'eRepeat' || t.id === 'eDate') update();
+}
+function onClick(e) {
+  const t = e.target.closest('button,[data-act]'); if (!t || !E) return;
+  const d = t.dataset;
+  if (d.mode) setMode(d.mode);
+  else if (d.toggle) {
+    if (E.included.has(d.toggle)) {
+      if (E.included.size === 1) { toast('Mindestens eine Person muss beteiligt sein.'); return; }
+      E.included.delete(d.toggle);
+    } else E.included.add(d.toggle);
+    drawPeople(); drawItems(); update();
+  } else if (d.step) {
+    const v = (E.weights[d.id] ?? 1) + Number(d.step);
+    E.weights[d.id] = Math.max(0, Math.min(99, v));
+    drawPeople(); update();
+  } else if (d.itemAdd != null) {
+    E.items.push(normItem({}));
+    if (E.mode !== 'items') E.mode = 'items';
+    drawPeople(); drawItems(); update();
+    const names = $$('.item-name'); names[names.length - 1]?.focus();
+  } else if (d.itemDel != null) {
+    E.items.splice(Number(d.itemDel), 1);
+    if (!E.items.length && E.mode === 'items') E.mode = 'shares';
+    drawPeople(); drawItems(); update();
+  } else if (d.itemAll != null) { E.items[Number(d.itemAll)].who = []; drawItems(); update(); }
+  else if (d.itemWho != null) {
+    const item = E.items[Number(d.itemWho)];
+    const people = [...E.included];
+    let who = item.who.length ? item.who.filter((id) => people.includes(id)) : [...people];
+    who = who.includes(d.id) ? who.filter((id) => id !== d.id) : [...who, d.id];
+    if (!who.length) { toast('Mindestens eine Person – oder den Schalter links ausschalten.'); return; }
+    item.who = people.every((id) => who.includes(id)) ? [] : who;
+    drawItems(); update();
+  } else if (d.itemTotal != null) {
+    $('#eAmount').value = centsToInput(E.items.reduce((s, i) => s + i.price, 0)); update();
+  } else if (d.photoDel != null) {
+    E.photos.splice(Number(d.photoDel), 1); drawPhotos();
+  }
+}
+
+/* ---------- Fotos und Bon-Scan ---------- */
+async function addPhotos(files) {
+  for (const f of files) {
+    E.uploading += 1; drawPhotos();
+    const id = await uploadPhoto(await shrinkImage(f));
+    if (!E) return;
+    E.uploading -= 1;
+    if (id) { E.photos.push(id); E.fresh.push(id); }
+    drawPhotos();
+  }
+}
+
+async function scan(file) {
+  const info = $('#scanInfo');
+  const set = (html) => { if (E && info) info.innerHTML = html; };
+  set('<span class="spin" style="display:inline-block;vertical-align:-3px;width:.9rem;height:.9rem"></span> Bereite Texterkennung vor …');
+  const image = await shrinkImage(file, 2000, 0.85);
+  const upload = (async () => {
+    E.uploading += 1; drawPhotos();
+    const id = await uploadPhoto(image);
+    if (!E) return;
+    E.uploading -= 1;
+    if (id) { E.photos.push(id); E.fresh.push(id); }
+    drawPhotos();
+  })();
+  try {
+    const r = await state.backend.scan(image, (p) => set(`<span class="spin" style="display:inline-block;vertical-align:-3px;width:.9rem;height:.9rem"></span> Lese den Bon … ${Math.round(p * 100)} %`));
+    if (!E) return;
+    if (!r || r.fehler) { set('Kein Betrag erkannt. Bitte näher, gerade und hell fotografieren – oder von Hand eintragen.'); return; }
+    const total = Math.round(Number(r.summe) * 100);
+    if (r.haendler && !$('#eTitle').value) $('#eTitle').value = String(r.haendler).slice(0, 120);
+    if (total > 0) $('#eAmount').value = centsToInput(total);
+    if (/^\d{4}-\d\d-\d\d$/.test(r.datum || '') && r.datum <= today()) $('#eDate').value = r.datum;
+    if (CATEGORIES.some((c) => c.id === r.kategorie)) $('#eCat').value = r.kategorie;
+    const items = (r.positionen || []).map((p) => normItem({ name: p.name, price: Math.round(Number(p.preis) * 100) })).filter((p) => p.name && p.price);
+    if (items.length) { E.items = items; E.mode = 'items'; }
+    if (r.hinweis) { const n = $('#eNotes'); n.value = (n.value ? n.value + '\n' : '') + r.hinweis; }
+    drawPeople(); drawItems(); update();
+    set(`Erkannt: ${esc(r.haendler || 'Beleg')}${total > 0 ? ' · ' + eur(total) : ''}${items.length ? ` · ${items.length} Artikel` : ''} – bitte kurz prüfen.`);
+  } catch (err) {
+    console.error(err);
+    set('Der Bon konnte nicht gelesen werden. Bitte von Hand eintragen.');
+  } finally {
+    await upload;
+  }
+}
+
+/* ---------- Speichern ---------- */
+export async function saveEditor() {
+  if (!E) return;
+  const title = $('#eTitle').value.trim();
+  const total = parseCents($('#eAmount').value);
+  const date = $('#eDate').value;
+  if (!(total > 0)) { $('#eAmount').focus(); toast('Bitte den Betrag eingeben.'); return; }
+  if (!title) { $('#eTitle').focus(); toast('Bitte eintragen, wofür das Geld war.'); return; }
+  if (!/^\d{4}-\d\d-\d\d$/.test(date)) { toast('Bitte ein Datum wählen.'); return; }
+  if (E.uploading) { toast('Fotos werden noch hochgeladen …'); return; }
+  const r = compute(total);
+  if (r.error) { $('#eMsg').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+
+  const now = new Date().toISOString();
+  const id = E.id || newId('expenses');
+  const ex = E.existing || {};
+  const repeat = $('#eRepeat')?.value || '';
+  const doc = {
+    title: title.slice(0, 120), amount: total, date,
+    cat: $('#eCat').value, group: $('#eGroup')?.value || '', paidBy: $('#ePaid').value,
+    split: { mode: E.mode, parts: Object.fromEntries(Object.entries(r.parts).map(([k, v]) => [k, E.mode === 'equal' ? 1 : v])) },
+    shares: r.shares,
+    notes: $('#eNotes').value.trim().slice(0, 4000),
+    photos: E.photos,
+    items: E.items.filter((i) => i.name || i.price).slice(0, 80),
+    createdAt: ex.createdAt || now, createdBy: ex.createdBy || state.uid || '',
+    updatedAt: now, updatedBy: state.uid || '',
+  };
+  if (repeat) { doc.repeat = repeat; doc.skip = ex.skip || []; }
+  if (ex.fromRepeat) doc.fromRepeat = ex.fromRepeat;
+  if (ex.demo) doc.demo = true;
+
+  $('#sheetRight').disabled = true;
+  if (!(await save('expenses', id, doc))) { $('#sheetRight').disabled = false; return; }
+  E.original.filter((p) => !E.photos.includes(p)).forEach(deletePhoto);
+  const isNew = !E.id;
+  E.saved = true;
+  closeSheet();
+  toast(isNew ? (repeat ? 'Gespeichert – wird jeden Monat eingetragen' : 'Ausgabe gespeichert') : 'Änderungen gespeichert');
+}
+
+/** Für das Wiederherstellen nach einem Neuladen der Seite. */
+export function editorDraft() {
+  if (!E || !$('#eTitle')) return null;
+  return {
+    id: E.id, title: $('#eTitle').value, amount: $('#eAmount').value, date: $('#eDate').value,
+    cat: $('#eCat').value, group: $('#eGroup')?.value, paidBy: $('#ePaid').value, repeat: $('#eRepeat')?.value,
+    mode: E.mode, weights: E.weights, exact: E.exact, included: [...E.included],
+    items: E.items, photos: E.photos, notes: $('#eNotes').value,
+  };
+}
+export const editorIsOpen = () => Boolean(E);
