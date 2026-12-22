@@ -84,8 +84,7 @@ box.addEventListener('click', async (e) => {
 async function perform(content) {
   const name = store.get(NAME);
   const text = name ? `Willkommen, ${name}!` : 'Willkommen!';
-  $('.hello-text', box).textContent = text;
-  $('.hello-news', box).innerHTML = '<p class="hello-since">Einen Moment …</p>';
+  $('.hello-text b', box).textContent = name || '';
   heard = false;
   if (prefs.sound) {
     window.speechSynthesis?.getVoices(); // lädt die Stimmen vor
@@ -98,8 +97,11 @@ async function perform(content) {
     }
   }
   await meowOnce();
-  box.classList.add('say');
+  await wait(250);
+  box.classList.add('say'); // Einstein wird klein, dann erscheinen „Willkommen“ und der Name
   if (audible()) { playChime(); speak(text); }
+
+  await wait(1300);
 
   let card = null;
   for (let i = 0; i < 40 && !card; i += 1) { // höchstens 6 Sekunden auf frische Daten warten
@@ -109,7 +111,7 @@ async function perform(content) {
   }
   if (!card) { close(); return; }
   $('.hello-news', box).innerHTML = card.html;
-  $('.hello-go', box).hidden = false;
+  box.classList.add('card');
   if (!card.news) { await wait(5000); close(); } // Nichts Neues: von selbst weiter
 }
 
@@ -120,7 +122,6 @@ export function greet(content) {
     if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
     const away = hiddenAt && Date.now() - hiddenAt > AWAY;
     if (!away || !prefs.einstein || !state.backend || !box.hidden || document.querySelector('dialog[open]')) return;
-    $('.hello-go', box).hidden = true;
     box.className = 'hello'; box.hidden = false;
     perform(content);
   });
