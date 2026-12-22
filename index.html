@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Familienkasse</title>
+<meta name="description" content="Gemeinsame Haushaltskasse für die Familie: Ausgaben eintragen, gerecht aufteilen, Bons scannen und sehen, wer wem etwas schuldet.">
+<meta name="theme-color" content="#ffe3dc" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1512" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Familienkasse">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;500;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <div class="wrap bar">
+    <h1><svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="8" width="28" height="20" rx="5" fill="#0d7680"/><path d="M6 8l14-5 3 5" fill="none" stroke="#990f3d" stroke-width="3" stroke-linejoin="round"/><circle cx="23" cy="18" r="3" fill="#ffe3dc"/></svg><span>Familienkasse</span></h1>
+    <select id="grp" aria-label="Gruppe"></select>
+    <button id="addBtn" class="pri" data-act="new">+ Ausgabe</button>
+  </div>
+  <nav class="wrap tabs" id="tabs">
+    <a href="#uebersicht" data-v="uebersicht"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Übersicht</a>
+    <a href="#ausgaben" data-v="ausgaben"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg>Ausgaben</a>
+    <a href="#statistik" data-v="statistik"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Statistik</a>
+    <a href="#familie" data-v="familie"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.5 2.7-6 6-6s6 2.5 6 6M14 15.5c.9-.6 1.9-1 3-1 2.8 0 5 2.2 5 5"/></svg>Familie</a>
+  </nav>
+</header>
+<div id="note" class="wrap" hidden><div class="note" id="noteTx"></div></div>
+<main class="wrap">
+  <section id="v-uebersicht" class="view"><p class="muted">Lade Daten…</p></section>
+  <section id="v-ausgaben" class="view"></section>
+  <section id="v-statistik" class="view"></section>
+  <section id="v-familie" class="view"></section>
+</main>
+<dialog id="dlg"></dialog>
+<dialog id="lb" class="lb"><button data-act="lbclose" aria-label="Schließen">×</button><img id="lbImg" alt="Foto"></dialog>
+<div id="toast" hidden></div><button id="fab" class="fab pri" data-act="new" aria-label="Neue Ausgabe" hidden>+</button>
+<div id="gate" hidden></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="backend.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

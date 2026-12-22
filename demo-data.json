@@ -1,0 +1,1161 @@
+{
+ "members": {
+  "m-mama": {
+   "name": "Mama",
+   "color": "#990f3d",
+   "order": 0,
+   "archived": false,
+   "demo": true
+  },
+  "m-papa": {
+   "name": "Papa",
+   "color": "#0d7680",
+   "order": 1,
+   "archived": false,
+   "demo": true
+  },
+  "m-lena": {
+   "name": "Lena",
+   "color": "#e07b39",
+   "order": 2,
+   "archived": false,
+   "demo": true
+  },
+  "m-jonas": {
+   "name": "Jonas",
+   "color": "#3d6fb6",
+   "order": 3,
+   "archived": false,
+   "demo": true
+  }
+ },
+ "groups": {
+  "g-haushalt": {
+   "name": "Haushalt",
+   "demo": true
+  },
+  "g-urlaub": {
+   "name": "Urlaub Gardasee",
+   "demo": true
+  }
+ },
+ "expenses": {
+  "e-demo-01": {
+   "title": "Wocheneinkauf Rewe",
+   "amount": 8734,
+   "date": "2026-07-04",
+   "cat": "lebensmittel",
+   "group": "g-haushalt",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 2184,
+    "m-papa": 2184,
+    "m-lena": 2183,
+    "m-jonas": 2183
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-07-04T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-07-04T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-02": {
+   "title": "Strom Juli",
+   "amount": 11200,
+   "date": "2026-07-11",
+   "cat": "wohnen",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1
+    }
+   },
+   "shares": {
+    "m-mama": 5600,
+    "m-papa": 5600
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-07-11T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-07-11T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-03": {
+   "title": "Tanken",
+   "amount": 7420,
+   "date": "2026-07-15",
+   "cat": "mobilitaet",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1855,
+    "m-papa": 1855,
+    "m-lena": 1855,
+    "m-jonas": 1855
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-07-15T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-07-15T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-04": {
+   "title": "Pizza-Abend",
+   "amount": 4650,
+   "date": "2026-07-19",
+   "cat": "restaurant",
+   "group": "g-haushalt",
+   "paidBy": "m-lena",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1163,
+    "m-papa": 1163,
+    "m-lena": 1162,
+    "m-jonas": 1162
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-07-19T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-07-19T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-05": {
+   "title": "Edeka",
+   "amount": 6312,
+   "date": "2026-07-26",
+   "cat": "lebensmittel",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1578,
+    "m-papa": 1578,
+    "m-lena": 1578,
+    "m-jonas": 1578
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-07-26T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-07-26T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-06": {
+   "title": "Ferienwohnung Malcesine",
+   "amount": 98000,
+   "date": "2026-08-02",
+   "cat": "urlaub",
+   "group": "g-urlaub",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 24500,
+    "m-papa": 24500,
+    "m-lena": 24500,
+    "m-jonas": 24500
+   },
+   "notes": "Anzahlung im März, Rest vor Ort bar bezahlt.\nKaution (200 €) kommt zurück.",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-08-02T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-08-02T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-07": {
+   "title": "Autobahnvignette & Maut",
+   "amount": 6890,
+   "date": "2026-08-03",
+   "cat": "urlaub",
+   "group": "g-urlaub",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1723,
+    "m-papa": 1723,
+    "m-lena": 1722,
+    "m-jonas": 1722
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-08-03T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-08-03T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-08": {
+   "title": "Gelato & Pizza",
+   "amount": 5840,
+   "date": "2026-08-05",
+   "cat": "restaurant",
+   "group": "g-urlaub",
+   "paidBy": "m-jonas",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1460,
+    "m-papa": 1460,
+    "m-lena": 1460,
+    "m-jonas": 1460
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-08-05T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-08-05T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-09": {
+   "title": "Bootsverleih",
+   "amount": 9000,
+   "date": "2026-08-07",
+   "cat": "urlaub",
+   "group": "g-urlaub",
+   "paidBy": "m-lena",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 2250,
+    "m-papa": 2250,
+    "m-lena": 2250,
+    "m-jonas": 2250
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-08-07T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-08-07T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-10": {
+   "title": "Supermercato Conad",
+   "amount": 7215,
+   "date": "2026-08-09",
+   "cat": "lebensmittel",
+   "group": "g-urlaub",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1804,
+    "m-papa": 1804,
+    "m-lena": 1804,
+    "m-jonas": 1803
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-08-09T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-08-09T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-11": {
+   "title": "Strom August",
+   "amount": 10900,
+   "date": "2026-08-18",
+   "cat": "wohnen",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1
+    }
+   },
+   "shares": {
+    "m-mama": 5450,
+    "m-papa": 5450
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-08-18T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-08-18T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-12": {
+   "title": "Wocheneinkauf Rewe",
+   "amount": 9412,
+   "date": "2026-08-24",
+   "cat": "lebensmittel",
+   "group": "g-haushalt",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 2353,
+    "m-papa": 2353,
+    "m-lena": 2353,
+    "m-jonas": 2353
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-08-24T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-08-24T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-13": {
+   "title": "Schulbücher & Hefte",
+   "amount": 13480,
+   "date": "2026-09-01",
+   "cat": "kinder",
+   "group": "g-haushalt",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-lena": 6740,
+    "m-jonas": 6740
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-09-01T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-09-01T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-14": {
+   "title": "Lidl",
+   "amount": 5420,
+   "date": "2026-09-06",
+   "cat": "lebensmittel",
+   "group": "g-haushalt",
+   "paidBy": "m-jonas",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1355,
+    "m-papa": 1355,
+    "m-lena": 1355,
+    "m-jonas": 1355
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-09-06T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-09-06T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-15": {
+   "title": "Strom September",
+   "amount": 10650,
+   "date": "2026-09-12",
+   "cat": "wohnen",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1
+    }
+   },
+   "shares": {
+    "m-mama": 5325,
+    "m-papa": 5325
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-09-12T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-09-12T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-16": {
+   "title": "Kino",
+   "amount": 5200,
+   "date": "2026-09-20",
+   "cat": "freizeit",
+   "group": "g-haushalt",
+   "paidBy": "m-lena",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1300,
+    "m-papa": 1300,
+    "m-lena": 1300,
+    "m-jonas": 1300
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-09-20T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-09-20T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-17": {
+   "title": "Wocheneinkauf Rewe",
+   "amount": 10233,
+   "date": "2026-09-27",
+   "cat": "lebensmittel",
+   "group": "g-haushalt",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 2559,
+    "m-papa": 2558,
+    "m-lena": 2558,
+    "m-jonas": 2558
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-09-27T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-09-27T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-18": {
+   "title": "Apotheke",
+   "amount": 2895,
+   "date": "2026-10-03",
+   "cat": "gesundheit",
+   "group": "g-haushalt",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 724,
+    "m-papa": 724,
+    "m-lena": 724,
+    "m-jonas": 723
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-10-03T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-10-03T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-19": {
+   "title": "Tanken",
+   "amount": 8150,
+   "date": "2026-10-10",
+   "cat": "mobilitaet",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 2038,
+    "m-papa": 2038,
+    "m-lena": 2037,
+    "m-jonas": 2037
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-10-10T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-10-10T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-20": {
+   "title": "Strom Oktober",
+   "amount": 11800,
+   "date": "2026-10-12",
+   "cat": "wohnen",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1
+    }
+   },
+   "shares": {
+    "m-mama": 5900,
+    "m-papa": 5900
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-10-12T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-10-12T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-21": {
+   "title": "Geburtstagsgeschenk Oma",
+   "amount": 6000,
+   "date": "2026-10-17",
+   "cat": "geschenke",
+   "group": "g-haushalt",
+   "paidBy": "m-lena",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1500,
+    "m-papa": 1500,
+    "m-lena": 1500,
+    "m-jonas": 1500
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-10-17T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-10-17T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-22": {
+   "title": "Edeka",
+   "amount": 7744,
+   "date": "2026-10-25",
+   "cat": "lebensmittel",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1936,
+    "m-papa": 1936,
+    "m-lena": 1936,
+    "m-jonas": 1936
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-10-25T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-10-25T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-23": {
+   "title": "Kürbisfest & Waffeln",
+   "amount": 3150,
+   "date": "2026-11-01",
+   "cat": "freizeit",
+   "group": "g-haushalt",
+   "paidBy": "m-jonas",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 788,
+    "m-papa": 788,
+    "m-lena": 787,
+    "m-jonas": 787
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-11-01T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-11-01T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-24": {
+   "title": "Wocheneinkauf Rewe",
+   "amount": 11290,
+   "date": "2026-11-08",
+   "cat": "lebensmittel",
+   "group": "g-haushalt",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 2823,
+    "m-papa": 2823,
+    "m-lena": 2822,
+    "m-jonas": 2822
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-11-08T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-11-08T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-25": {
+   "title": "Strom November",
+   "amount": 12400,
+   "date": "2026-11-12",
+   "cat": "wohnen",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1
+    }
+   },
+   "shares": {
+    "m-mama": 6200,
+    "m-papa": 6200
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-11-12T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-11-12T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-26": {
+   "title": "Winterjacke Jonas",
+   "amount": 8999,
+   "date": "2026-11-15",
+   "cat": "kinder",
+   "group": "g-haushalt",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-jonas": 8999
+   },
+   "notes": "Garantie bis 11/2028 – Bon liegt in der Küchenschublade.",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-11-15T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-11-15T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-27": {
+   "title": "Sushi-Lieferung",
+   "amount": 6780,
+   "date": "2026-11-22",
+   "cat": "restaurant",
+   "group": "g-haushalt",
+   "paidBy": "m-lena",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1695,
+    "m-papa": 1695,
+    "m-lena": 1695,
+    "m-jonas": 1695
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-11-22T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-11-22T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-28": {
+   "title": "Tanken",
+   "amount": 7690,
+   "date": "2026-11-29",
+   "cat": "mobilitaet",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1923,
+    "m-papa": 1923,
+    "m-lena": 1922,
+    "m-jonas": 1922
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-11-29T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-11-29T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-29": {
+   "title": "Adventskalender",
+   "amount": 4400,
+   "date": "2026-12-02",
+   "cat": "geschenke",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-lena": 2200,
+    "m-jonas": 2200
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-12-02T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-12-02T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-30": {
+   "title": "Wocheneinkauf Rewe",
+   "amount": 12840,
+   "date": "2026-12-05",
+   "cat": "lebensmittel",
+   "group": "g-haushalt",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 3210,
+    "m-papa": 3210,
+    "m-lena": 3210,
+    "m-jonas": 3210
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-12-05T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-12-05T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-31": {
+   "title": "Weihnachtsbaum",
+   "amount": 5900,
+   "date": "2026-12-08",
+   "cat": "haushalt",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1475,
+    "m-papa": 1475,
+    "m-lena": 1475,
+    "m-jonas": 1475
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-12-08T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-12-08T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-32": {
+   "title": "Strom Dezember",
+   "amount": 12950,
+   "date": "2026-12-12",
+   "cat": "wohnen",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1
+    }
+   },
+   "shares": {
+    "m-mama": 6475,
+    "m-papa": 6475
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-12-12T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-12-12T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-33": {
+   "title": "Weihnachtsmarkt",
+   "amount": 4720,
+   "date": "2026-12-14",
+   "cat": "freizeit",
+   "group": "g-haushalt",
+   "paidBy": "m-lena",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 1180,
+    "m-papa": 1180,
+    "m-lena": 1180,
+    "m-jonas": 1180
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-12-14T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-12-14T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-34": {
+   "title": "Geschenke für Cousins",
+   "amount": 9500,
+   "date": "2026-12-18",
+   "cat": "geschenke",
+   "group": "g-haushalt",
+   "paidBy": "m-mama",
+   "split": {
+    "mode": "equal",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1,
+     "m-lena": 1,
+     "m-jonas": 1
+    }
+   },
+   "shares": {
+    "m-mama": 2375,
+    "m-papa": 2375,
+    "m-lena": 2375,
+    "m-jonas": 2375
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "createdAt": "2026-12-18T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-12-18T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  },
+  "e-demo-35": {
+   "title": "Edeka Festtagseinkauf",
+   "amount": 15634,
+   "date": "2026-12-20",
+   "cat": "lebensmittel",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "exact",
+    "parts": {
+     "m-mama": 4109,
+     "m-papa": 3209,
+     "m-lena": 4708,
+     "m-jonas": 3608
+    }
+   },
+   "shares": {
+    "m-mama": 4109,
+    "m-papa": 3209,
+    "m-lena": 4708,
+    "m-jonas": 3608
+   },
+   "notes": "Für Heiligabend und die Feiertage.",
+   "photos": [],
+   "items": [
+    {
+     "name": "Ente, frisch",
+     "price": 3299,
+     "who": ""
+    },
+    {
+     "name": "Rotkohl",
+     "price": 249,
+     "who": ""
+    },
+    {
+     "name": "Klöße",
+     "price": 329,
+     "who": ""
+    },
+    {
+     "name": "Lebkuchen",
+     "price": 399,
+     "who": ""
+    },
+    {
+     "name": "Sekt",
+     "price": 899,
+     "who": "m-mama"
+    },
+    {
+     "name": "Kinderpunsch",
+     "price": 399,
+     "who": "m-jonas"
+    },
+    {
+     "name": "Wackelpudding",
+     "price": 149,
+     "who": ""
+    },
+    {
+     "name": "Make-up Set",
+     "price": 1499,
+     "who": "m-lena"
+    },
+    {
+     "name": "Weitere Lebensmittel",
+     "price": 8412,
+     "who": ""
+    }
+   ],
+   "createdAt": "2026-12-20T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-12-20T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
+  }
+ },
+ "payments": {
+  "p-demo-1": {
+   "from": "m-lena",
+   "to": "m-papa",
+   "amount": 15000,
+   "date": "2026-09-30",
+   "group": "g-haushalt",
+   "note": "per PayPal",
+   "createdAt": "2026-09-30T19:00:00.000Z",
+   "createdBy": "",
+   "demo": true
+  },
+  "p-demo-2": {
+   "from": "m-jonas",
+   "to": "m-mama",
+   "amount": 8000,
+   "date": "2026-11-30",
+   "group": "g-haushalt",
+   "note": "bar",
+   "createdAt": "2026-11-30T19:00:00.000Z",
+   "createdBy": "",
+   "demo": true
+  }
+ }
+}
