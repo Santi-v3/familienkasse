@@ -64,6 +64,7 @@ let view='uebersicht';
 let grp=ls.get('fk-grp')||'';
 const filt={q:'',cat:'',mem:'',mon:''};
 let range='12m';
+let guideKind=(window.FKInstall?.device&&['iphone','ipad','android'].includes(window.FKInstall.device()))?window.FKInstall.device():'iphone';
 let E=null;          // open editor state
 let openDetail=null; // id of open detail
 let pendingDraft=null;
@@ -300,6 +301,11 @@ function vFamily(){
   <p class="muted small" style="margin-top:-6px">Schick deiner Familie den Link zur App und diesen Einladungscode. Nach dem Registrieren geben sie den Code ein und sehen sofort alle Daten.</p>
   <div class="mem"><span class="n" style="font-size:24px;letter-spacing:.08em;font-variant-numeric:tabular-nums">${esc(S.hh?.invite_code||'')}</span><button class="sm pri" data-act="copyinv">Code kopieren</button><button class="sm" data-act="copylink">Einladung kopieren</button></div>
   <div class="mem"><span class="n">${esc(S.hh?.name||'Familie')} <span class="muted small">Name der Familie</span></span><button class="sm ghost" data-act="renhh">Umbenennen</button></div>
+ </div>
+ <div class="card"><h3>App installieren</h3>
+  <p class="muted small" style="margin-top:-6px">${window.FKInstall?.isStandalone()?'Du nutzt die App bereits vom Home-Bildschirm. So legen die anderen sie an:':'So liegt die Familienkasse als App auf dem Home-Bildschirm – im Vollbild und dauerhaft angemeldet:'}</p>
+  <div class="chips" style="margin-bottom:8px">${[['iphone','iPhone'],['ipad','iPad'],['android','Android']].map(([k,l])=>`<button class="chip ${guideKind===k?'on':''}" data-act="guide" data-k="${k}">${l}</button>`).join('')}</div>
+  ${window.FKInstall?.guide(guideKind)||''}
  </div>
  <div class="card"><h3>Daten & Konto</h3>
   <p class="muted small" style="margin-top:-6px">Alle Familienmitglieder sehen dieselben Daten live. Angemeldet als ${esc(S.email||'')}.</p>
@@ -669,8 +675,9 @@ document.addEventListener('click',async ev=>{
   await del('groups',id);if(grp===id)setGrp('')}
  else if(a==='csv')csv();
  else if(a==='csvdl')csvDl();
+ else if(a==='guide'){guideKind=t.dataset.k;render()}
  else if(a==='copyinv')copy(S.hh?.invite_code||'','Einladungscode kopiert.');
- else if(a==='copylink')copy(`Komm in unsere Familienkasse: ${location.origin+location.pathname}\nRegistrieren und diesen Einladungscode eingeben: ${S.hh?.invite_code||''}`,'Einladung kopiert – jetzt per WhatsApp oder SMS schicken.');
+ else if(a==='copylink')copy(`Komm in unsere Familienkasse!\n\nSo installierst du die App auf dem iPhone:\n${window.FKInstall?.text(location.origin+location.pathname)||location.origin+location.pathname}\n\nDann „Neu hier? Konto erstellen“ und diesen Einladungscode eingeben: ${S.hh?.invite_code||''}\n\nAndroid: Link in Chrome öffnen, oben rechts ⋮ → „App installieren“.`,'Einladung kopiert – jetzt per WhatsApp oder SMS schicken.');
  else if(a==='renhh'){const n=await ask('Familie umbenennen','','Speichern',false,S.hh?.name||'');if(n){try{S.hh=await S.B.renameHousehold(n.slice(0,40));render()}catch(e){toast(errMsg(e))}}}
  else if(a==='logout'){if(await ask('Abmelden?','Du kannst dich jederzeit wieder anmelden. Deine Daten bleiben gespeichert.','Abmelden'))S.B.signOut()}
  else if(a==='cleardemo')removeDemo();

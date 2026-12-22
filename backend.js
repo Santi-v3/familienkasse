@@ -11,6 +11,37 @@
   let sb = null;
   let statusFn = () => { };
 
+  /* ---------- Anleitung: App auf den Home-Bildschirm legen ---------- */
+  const SHARE_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/></svg>';
+  const ADD_IC = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/></svg>';
+  const MENU_IC = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>';
+  const APP_IC = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="2" y="8" width="28" height="20" rx="5" fill="#0d7680"/><path d="M6 8l14-5 3 5" fill="none" stroke="#990f3d" stroke-width="3" stroke-linejoin="round"/><circle cx="23" cy="18" r="3" fill="#ffe3dc"/></svg>';
+  const device = () => {
+    const ua = navigator.userAgent;
+    if (/iPhone|iPod/.test(ua)) return 'iphone';
+    if (/iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ipad';
+    if (/Android/.test(ua)) return 'android';
+    return 'other';
+  };
+  const isStandalone = () => !!(navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+  function installGuide(kind = device()) {
+    const steps = kind === 'android' ? [
+      [MENU_IC, 'Oben rechts auf <b>⋮</b> (Menü) tippen.'],
+      [ADD_IC, '<b>„App installieren“</b> oder <b>„Zum Startbildschirm hinzufügen“</b> wählen.'],
+      [APP_IC, 'Bestätigen und die Familienkasse ab jetzt über das neue Symbol öffnen.']
+    ] : [
+      [SHARE_IC, `In Safari auf <b>Teilen</b> tippen – ${kind === 'ipad' ? 'oben rechts neben der Adresse' : 'unten in der Mitte (bzw. hinter <b>···</b>)'}.`],
+      [ADD_IC, 'Nach unten wischen und <b>„Zum Home-Bildschirm“</b> wählen.'],
+      [APP_IC, '<b>„Als Web-App öffnen“</b> anlassen und auf <b>„Hinzufügen“</b> tippen.'],
+      ['<b class="gnum">✓</b>', 'Ab jetzt die Familienkasse über das neue Symbol öffnen und dort anmelden. Sie läuft dann im Vollbild und du bleibst angemeldet.']
+    ];
+    return `<ol class="guide">${steps.map(([ic, t]) => `<li><span class="gic">${ic}</span><span>${t}</span></li>`).join('')}</ol>`;
+  }
+  const installText = (url, kind = 'iphone') => kind === 'android'
+    ? `1. Link in Chrome öffnen: ${url}\n2. Oben rechts auf ⋮ tippen → „App installieren“\n3. Über das neue Symbol öffnen`
+    : `1. Link in Safari öffnen: ${url}\n2. Auf „Teilen“ tippen → „Zum Home-Bildschirm“ → „Hinzufügen“\n3. Über das neue Symbol öffnen`;
+  window.FKInstall = { guide: installGuide, text: installText, device, isStandalone };
+
   /* ---------- Anmeldebildschirm ---------- */
   const gate = document.getElementById('gate');
   function showGate(html) { gate.innerHTML = `<div class="gate-card"><div class="gate-logo">${document.querySelector('.logo').outerHTML}<b>Familienkasse</b></div>${html}</div>`; gate.hidden = false; document.body.classList.add('gated'); }
@@ -40,10 +71,9 @@
         forgot: `<h2>Passwort vergessen</h2><p class="muted">Du bekommst eine E-Mail mit einem Link zum Zurücksetzen. Kommt keine an, leg einfach ein neues Konto an und tritt mit dem Einladungscode eurer Familie wieder bei – alle Ausgaben bleiben erhalten.</p><form data-g="forgot"><label>E-Mail<input id="gEmail" type="email" autocomplete="email" required></label><p class="gmsg msg"></p><button class="pri wide">Link senden</button></form>
           <p class="gnav"><button class="ghost" data-g="login">Zurück zur Anmeldung</button></p>`
       };
-      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-      const tip = ios && !standalone ? `<p class="iostip"><b>Tipp fürs iPhone/iPad:</b> Tippe erst unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b> und melde dich dann über das neue Symbol an. Dort bleibst du dauerhaft angemeldet.</p>` : '';
-      const draw = m => { showGate(m === 'forgot' ? forms[m] : forms[m].replace('</h2>', '</h2>' + tip)); setTimeout(() => { if (!ios) gate.querySelector('input')?.focus(); }, 50); };
+      const dev = device(), mobile = dev !== 'other';
+      const tip = mobile && !isStandalone() ? `<details class="iostip" open><summary>Erst als App auf den Home-Bildschirm legen</summary>${installGuide(dev)}</details>` : '';
+      const draw = m => { showGate(m === 'forgot' ? forms[m] : forms[m].replace('</h2>', '</h2>' + tip)); setTimeout(() => { if (!mobile) gate.querySelector('input')?.focus(); }, 50); };
       draw(mode);
       gate.onclick = e => { const b = e.target.closest('button[data-g]'); if (b) draw(b.dataset.g); };
       gate.onsubmit = async e => {
