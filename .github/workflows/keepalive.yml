@@ -17,6 +17,6 @@ jobs:
           URL=$(grep -oP "SUPABASE_URL:\s*'\K[^']+" config.js)
           KEY=$(grep -oP "SUPABASE_ANON_KEY:\s*'\K[^']+" config.js)
           if echo "$URL$KEY" | grep -q DEIN; then echo "config.js noch nicht ausgefüllt – nichts zu tun."; exit 0; fi
-          code=$(curl -s -o /dev/null -w "%{http_code}" "$URL/rest/v1/households?select=id&limit=1" -H "apikey: $KEY" -H "Authorization: Bearer $KEY")
+          code=$(curl -s -o /dev/null -w "%{http_code}" "$URL/rest/v1/households?select=id&limit=1" -H "apikey: $KEY")
           echo "Antwort: $code"
           test "$code" -lt 500
