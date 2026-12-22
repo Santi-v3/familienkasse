@@ -1,8 +1,8 @@
 /* Einstiegspunkt: Navigation, Aktionen, Start. */
-import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, uid as newUid, MEMBER_COLORS } from './util.js';
+import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, uid as newUid, store, MEMBER_COLORS } from './util.js';
 import { state, setPref, onChange, changed, member, memberName, me, hasAccount, isOwner, allEntries, currentBalances, isIncome, groupName } from './state.js';
 import { addMonths } from './series.js';
-import { overview, entriesView, drawEntryList, groupView, paymentTitle } from './views.js';
+import { overview, entriesView, drawEntryList, groupView, paymentTitle, welcomeCard } from './views.js';
 import { statsView, statsMonth } from './stats.js';
 import { openEditor, saveEditor, editorDraft, editorIsOpen } from './editor.js';
 import { openExpense, editOpenExpense } from './detail.js';
@@ -17,7 +17,8 @@ import { openSheet, closeSheet, sheetOpen, refreshSheet, toast, promptBox, confi
 import { save, patch, remove, errorText } from './data.js';
 import { openSupport, sendReport, reportCrash } from './support.js';
 import { installGuide } from './install.js';
-import { greet, rememberName } from './greeting.js';
+import { greet, greeted, rememberName } from './greeting.js';
+import { remember } from './einstein.js';
 import { init as initBackend } from './backend.js';
 import { friendly } from './gate.js';
 
@@ -353,7 +354,13 @@ function restoreDraft() {
 }
 
 /* ---------- Start ---------- */
-greet();
+/* Merkzettel, was man schon kennt: beim Verlassen schreiben, bei der Begrüßung vergleichen */
+const noteKey = () => `fk-gesehen-${state.household.id}`;
+const complete = () => Boolean(state.backend) && state.loaded.size === 4;
+function keepNote() { if (complete() && greeted()) store.set(noteKey(), JSON.stringify(remember(allEntries(), new Date()))); }
+addEventListener('pagehide', keepNote);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepNote(); });
+greet((final) => (complete() && (final || state.backend.store.isFresh()) ? welcomeCard(JSON.parse(store.get(noteKey()) || 'null')) : null));
 window.fkAlive = true; // alle Module geladen, siehe Rettungsschirm in index.html
 async function start() {
   applyTheme();

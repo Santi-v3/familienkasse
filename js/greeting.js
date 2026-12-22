@@ -1,19 +1,23 @@
-/* Begrüßung beim Öffnen: Einstein miaut und sagt „Willkommen“.
-   Browser erlauben Ton oft erst nach einem Fingertipp. Dann läuft die Begrüßung
-   stumm, und das Miauen kommt beim ersten Tippen. */
+/* Begrüßung beim Öffnen: Einstein erscheint groß in der Mitte (wie auf dem App-Symbol),
+   miaut, und dann kommt „Willkommen“ mit dem, was seit dem letzten Besuch passiert ist.
+   Browser erlauben Ton oft erst nach einem Fingertipp. Dann wartet Einstein kurz darauf. */
 import { $, store } from './util.js';
-import { prefs } from './state.js';
+import { prefs, state } from './state.js';
 
 const NAME = 'fk-name';
+const AWAY = 30 * 60000; // so lange muss die App im Hintergrund gewesen sein, um neu zu begrüßen
 const box = $('#hello');
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 /** Name für die nächste Begrüßung merken: Beim Öffnen sind die Daten noch nicht geladen. */
 export const rememberName = (name) => { if (name && store.get(NAME) !== name) store.set(NAME, name); };
+export const greeted = () => box.hidden;
 
 /* ---------- Ton ---------- */
 let ctx = null;
 let meow = null;
-async function prepare() {
+let ready = null;
+const prepare = () => { ready ??= loadSound().catch((e) => { console.warn('Ton nicht verfügbar', e); }); return ready; };
+async function loadSound() {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   if (!Ctx) return;
   ctx = new Ctx();
@@ -45,50 +49,79 @@ const audible = () => Boolean(prefs.sound && meow && ctx.state === 'running');
 
 /* ---------- Ablauf ---------- */
 const mouth = (open) => box.classList.toggle('open', open);
-let turn = 0; // zählt die Durchläufe: Nur der neueste darf die Begrüßung schließen
+let heard = false; // hat Einstein bei dieser Begrüßung schon hörbar miaut?
+/** Tipp während der stummen Bewegung: das Miauen sofort nachholen. */
+const catchUp = () => { if (audible() && !heard) { heard = true; playMeow(); } };
+let tapped = catchUp;
+
+/** Einmal miauen, mit passend geöffnetem Maul: erst brummeln, dann weit auf. */
+async function meowOnce() {
+  if (audible()) { heard = true; playMeow(); }
+  await wait(330); mouth(true);
+  await wait(720); mouth(false);
+}
+/** Muss direkt aus einem Fingertipp kommen, sonst bleibt der Ton gesperrt. */
+async function unlock() {
+  if (!prefs.sound || !ctx) return;
+  await ctx.resume().catch(() => {});
+  await ready;
+}
 function close() {
   if (box.classList.contains('bye')) return;
-  turn += 1;
   box.classList.add('bye');
   setTimeout(() => { box.hidden = true; }, 350);
 }
-async function perform(text) {
-  const mine = turn += 1;
-  const sound = audible();
-  // Im echten Miauen wird erst gebrummelt, dann geht der Mund weit auf
-  const steps = [
-    [330, () => mouth(true)],
-    [720, () => { mouth(false); box.classList.add('say'); if (sound) { playChime(); speak(text); } }],
-    ...[0, 1, 2].flatMap(() => [[130, () => mouth(true)], [130, () => mouth(false)]]),
-    [700, close],
-  ];
-  if (sound) playMeow();
-  for (const [ms, step] of steps) { await wait(ms); if (mine !== turn) return; step(); }
-}
+box.addEventListener('click', async (e) => {
+  const cat = e.target.closest('.hello-cat');
+  const saying = box.classList.contains('say');
+  if (saying && !cat) close();
+  if (heard && !cat) return;
+  await unlock();
+  if (saying) meowOnce(); else tapped();
+});
 
-export async function greet() {
-  if (box.hidden) return; // index.html hat entschieden, dass jetzt keine Begrüßung kommt
+/** @param {(final: boolean) => ({ html: string, news: boolean } | null)} content  liefert den Inhalt, sobald die Daten da sind */
+async function perform(content) {
   const name = store.get(NAME);
   const text = name ? `Willkommen, ${name}!` : 'Willkommen!';
   $('.hello-text', box).textContent = text;
-  if (!prefs.sound) { box.addEventListener('click', close); perform(text); return; }
+  $('.hello-news', box).innerHTML = '<p class="hello-since">Einen Moment …</p>';
+  heard = false;
+  if (prefs.sound) {
+    window.speechSynthesis?.getVoices(); // lädt die Stimmen vor
+    await Promise.race([prepare(), wait(500)]);
+    if (ctx && !audible()) { // Ton noch gesperrt: kurz um einen Fingertipp bitten
+      box.classList.add('ask');
+      await Promise.race([new Promise((r) => { tapped = r; }), wait(3000)]);
+      tapped = catchUp;
+      box.classList.remove('ask');
+    }
+  }
+  await meowOnce();
+  box.classList.add('say');
+  if (audible()) { playChime(); speak(text); }
 
-  window.speechSynthesis?.getVoices(); // lädt die Stimmen vor
-  const ready = prepare().catch((e) => { console.warn('Ton nicht verfügbar', e); });
-  await Promise.race([ready, wait(500)]);
-  let heard = audible();
-  const onTap = async () => {
-    if (heard || !ctx) { close(); return; }
-    heard = true;
-    await ctx.resume().catch(() => {}); // muss direkt aus dem Fingertipp kommen
-    await ready;
-    if (!audible()) close();
-    else if (box.classList.contains('bye')) playMeow();
-    else perform(text);
-  };
-  box.addEventListener('click', onTap);
-  const firstTap = (e) => { if (!box.contains(e.target) && !heard) onTap(); };
-  addEventListener('click', firstTap, { capture: true, once: true });
-  setTimeout(() => window.removeEventListener('click', firstTap, { capture: true }), 15000);
-  perform(text);
+  let card = null;
+  for (let i = 0; i < 40 && !card; i += 1) { // höchstens 6 Sekunden auf frische Daten warten
+    if (!$('#gate').hidden) { await wait(900); close(); return; } // nicht angemeldet: weiter zur Anmeldung
+    card = content(i === 39);
+    if (!card) await wait(150);
+  }
+  if (!card) { close(); return; }
+  $('.hello-news', box).innerHTML = card.html;
+  $('.hello-go', box).hidden = false;
+  if (!card.news) { await wait(5000); close(); } // Nichts Neues: von selbst weiter
+}
+
+export function greet(content) {
+  if (!box.hidden) perform(content); // index.html hat entschieden, dass jetzt begrüßt wird
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return; }
+    const away = hiddenAt && Date.now() - hiddenAt > AWAY;
+    if (!away || !prefs.einstein || !state.backend || !box.hidden || document.querySelector('dialog[open]')) return;
+    $('.hello-go', box).hidden = true;
+    box.className = 'hello'; box.hidden = false;
+    perform(content);
+  });
 }

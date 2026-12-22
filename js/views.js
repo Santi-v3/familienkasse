@@ -5,7 +5,7 @@ import {
 } from './state.js';
 import { monthOf, templates, isRunning } from './series.js';
 import { emptyState } from './ui.js';
-import { tellOverview, tellStats } from './einstein.js';
+import { tellOverview, tellStats, findNews, when } from './einstein.js';
 
 /* ---------- gemeinsame Bausteine ---------- */
 export const avatar = (id, size = '') => (member(id)?.photo
@@ -54,7 +54,7 @@ const inviteCard = () => `<div class="section"><div class="list">
   </div><p class="section-foot">Schick den Link an alle, die mitmachen. Wer ihn antippt, erstellt ein Konto und ist dabei.</p></div>`;
 
 /** Einstein mit Sprechblase; leer, wenn er in den Einstellungen ausgeschaltet ist. */
-export const einstein = ({ pose, text }) => (prefs.einstein ? `<div class="einstein"><img src="media/einstein-${pose}.webp" width="92" height="92" alt="Einstein"><p>${esc(text)}</p></div>` : '');
+export const einstein = (text) => (prefs.einstein ? `<div class="einstein"><img src="icons/icon-192.png" width="92" height="92" alt="Einstein"><p>${esc(text)}</p></div>` : '');
 export const statsWords = (list, period, at, value) => tellStats({ expenses: list, period, at, today: today(), value, categoryName: (id) => category(id).name });
 function overviewWords(transfers, m) {
   const list = (from, other) => transfers.filter((t) => t[from] === m?.id).map((t) => ({ name: memberName(t[other]), amount: t.amount }));
@@ -63,6 +63,30 @@ function overviewWords(transfers, m) {
     name: m?.name || '', hour: new Date().getHours(), today: today(), people: activeMembers().length, entries: allEntries(), owe: list('from', 'to'), get: list('to', 'from'),
     stats: expenses().some((e) => monthOf(e.date) === month) ? statsWords(expenses(), 'month', month, (e) => e.amount) : null,
   });
+}
+
+/**
+ * Inhalt der Begrüßung: was andere eingetragen haben, seit man weg war, und der eigene Stand.
+ * @param {{ at: string, seen: object } | null} note  Merkzettel vom letzten Besuch
+ * @returns {{ html: string, news: boolean }}
+ */
+export function welcomeCard(note) {
+  const m = me();
+  const { added, changed, removed } = note ? findNews(allEntries(), note, state.uid) : { added: [], changed: [], removed: 0 };
+  const rows = [...added, ...changed];
+  const net = m ? currentBalances()[m.id] || 0 : 0;
+  const since = note ? when(new Date(note.at), new Date()) : '';
+  const count = (n, one, many) => (n ? `${n} ${n === 1 ? one : many}` : '');
+  const summary = [count(added.length, 'neuer Eintrag', 'neue Einträge'), count(changed.length, 'geändert', 'geändert'), count(removed, 'gelöscht', 'gelöscht')].filter(Boolean).join(', ');
+  const ym = monthOf(today());
+  const spent = expenses().filter((e) => monthOf(e.date) === ym).reduce((s, e) => s + e.amount, 0);
+  const fact = (label, value, cls = '') => `<div class="cell"><span class="cell-main"><span class="cell-title wrap">${label}</span></span><span class="cell-value ${cls}">${value}</span></div>`;
+  return {
+    news: Boolean(summary),
+    html: `<p class="hello-since">${summary ? `Seit ${since}: ${summary}` : note ? `Seit ${since} ist nichts Neues passiert.` : 'So sieht es gerade aus:'}</p>
+      ${rows.length ? `<div class="list">${rows.slice(0, 3).map(entryRow).join('')}</div>${rows.length > 3 ? `<p class="section-foot">und ${rows.length - 3} weitere unter „Einträge“</p>` : ''}` : ''}
+      <div class="list">${m ? fact(net > 0 ? 'Du bekommst noch' : net < 0 ? 'Du schuldest noch' : 'Dein Stand', net ? eur(Math.abs(net)) : 'ausgeglichen', net > 0 ? 'pos' : net < 0 ? 'neg' : '') : ''}${fact(`Ausgaben im ${monthName(ym)}`, eur(spent))}</div>`,
+  };
 }
 
 /* ---------- Übersicht ---------- */

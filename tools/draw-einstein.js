@@ -1,6 +1,6 @@
-/* Baut Einstein, das Maskottchen: alle Posen und die App-Symbole.
-   Grundlage sind zwei freigestellte Fotos des echten Katers (tools/einstein/),
-   Brille, Goldkette, Goldzahn und Geldscheine werden dazugezeichnet.
+/* Baut Einstein, das Maskottchen, und die App-Symbole aus zwei freigestellten Fotos des
+   echten Katers (tools/einstein/). Die Fotos bleiben unverändert, nur die Goldkette wird
+   dazugezeichnet.
 
    node tools/draw-einstein.js [Ausgabeordner]      (braucht Playwright) */
 import fs from 'node:fs';
@@ -14,121 +14,97 @@ const root = path.join(import.meta.dirname, '..');
 const out = process.argv[2] || null;
 const target = (rel) => (out ? path.join(out, path.basename(rel)) : path.join(root, rel));
 
-/* Beide Fotos: Lage der Augen und des Zahns in Bildpunkten. Über die Augen werden
-   sie deckungsgleich gelegt, damit beim Sprechen nur das Maul springt. */
+/* Lage der Augen in Bildpunkten. Darüber werden beide Fotos deckungsgleich gelegt,
+   damit beim Miauen nur das Maul springt. */
 const PHOTOS = {
-  zu: { eyes: [[334, 417], [557, 412]], tooth: [494, 602, 23, 42], grow: 1 },
-  auf: { eyes: [[329, 300], [532, 294]], tooth: [473, 438, 22, 46], grow: 1.09 },
+  zu: { eyes: [[334, 417], [557, 412]] },
+  auf: { eyes: [[329, 300], [532, 294]] },
 };
 
-/** Läuft im Browser. @param {{ size: number, src: string, photo: object, glasses: string, background?: boolean, zoom?: number, props?: boolean, type: string }} o */
+/** Läuft im Browser. @param {{ width: number, height: number, unit: number, face: number[], src: string, eyes: number[][], background?: boolean, type: string }} o
+ *  face: Punkt zwischen den Augen, unit: Bildbreite, auf die sich die Größe bezieht */
 async function draw(o) {
   const canvas = document.createElement('canvas');
-  const work = Math.max(o.size, 1024);
-  canvas.width = canvas.height = work;
+  canvas.width = o.width; canvas.height = o.height;
   const c = canvas.getContext('2d');
-  c.scale(work / 1024, work / 1024);
   c.lineCap = c.lineJoin = 'round';
   c.imageSmoothingQuality = 'high';
   const img = new window.Image(); img.src = o.src; await img.decode();
+  if (o.background) { const g = c.createLinearGradient(0, 0, 0, o.height); g.addColorStop(0, '#46a2ff'); g.addColorStop(1, '#0a5be0'); c.fillStyle = g; c.fillRect(0, 0, o.width, o.height); }
 
-  const gold = (x0, y0, x1, y1) => { const g = c.createLinearGradient(x0, y0, x1, y1); [[0, '#fff3b0'], [0.35, '#ffcf3f'], [0.7, '#e89f12'], [1, '#ffdf70']].forEach(([p, v]) => g.addColorStop(p, v)); return g; };
-  const blob = (x, y, rx, ry, color, rot = 0) => { c.fillStyle = color; c.beginPath(); c.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); c.fill(); };
-  const shadow = (color, blur, y = 0) => { c.shadowColor = color; c.shadowBlur = blur; c.shadowOffsetY = y; };
-  const noShadow = () => shadow('transparent', 0);
-  const star = (x, y, r) => { c.fillStyle = '#fff'; c.beginPath(); for (let i = 0; i < 8; i += 1) { const a = (i * Math.PI) / 4; const q = i % 2 ? r * 0.2 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.closePath(); c.fill(); };
-
-  function note(x, y, angle, scale = 1) {
-    c.save(); c.translate(x, y); c.rotate(angle); c.scale(scale, scale);
-    c.shadowColor = 'rgba(0,30,20,.28)'; c.shadowBlur = 10; c.shadowOffsetY = 4;
-    const g = c.createLinearGradient(-60, 0, 60, 0); g.addColorStop(0, '#2fae62'); g.addColorStop(1, '#6fdc8f'); c.fillStyle = g;
-    c.beginPath(); c.roundRect(-62, -250, 124, 250, 12); c.fill(); c.shadowColor = 'transparent';
-    c.strokeStyle = 'rgba(255,255,255,.75)'; c.lineWidth = 5; c.beginPath(); c.roundRect(-49, -237, 98, 224, 7); c.stroke();
-    blob(0, -150, 35, 35, 'rgba(255,255,255,.92)');
-    c.fillStyle = '#1b7f45'; c.font = '800 50px Inter, Helvetica, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('€', 0, -148);
-    c.restore();
-  }
-
-  if (o.background) {
-    const g = c.createLinearGradient(0, 0, 0, 1024); g.addColorStop(0, '#46a2ff'); g.addColorStop(1, '#0a5be0'); c.fillStyle = g; c.fillRect(0, 0, 1024, 1024);
-    const light = c.createRadialGradient(512, 420, 0, 512, 420, 620); light.addColorStop(0, 'rgba(160,215,255,.5)'); light.addColorStop(1, 'rgba(160,215,255,0)'); c.fillStyle = light; c.fillRect(0, 0, 1024, 1024);
-  }
-  const zoom = o.zoom || 1;
-  c.translate(512, 1024); c.scale(zoom, zoom); c.translate(-512, -1024);
-
-  /* ---------- Kater ---------- */
-  const EYES = [[374, 440], [634, 440]]; // Zielpunkte
-  const [[ax, ay], [bx, by]] = o.photo.eyes;
-  const scale = (260 / Math.hypot(bx - ax, by - ay)) * o.photo.grow; // auf dem zweiten Foto ist der Kopf weiter weg
-  c.save();
-  c.translate(504, 440); c.rotate(-Math.atan2(by - ay, bx - ax)); c.scale(scale, scale); c.translate(-(ax + bx) / 2, -(ay + by) / 2);
-  c.filter = 'brightness(1.1)'; c.drawImage(img, 0, 0); c.filter = 'none';
-  const [tx, ty, tw, th] = o.photo.tooth; // Goldzahn
-  shadow('rgba(50,30,20,.5)', 5);
-  c.fillStyle = gold(tx - tw / 2, ty, tx + tw / 2, ty + th);
-  c.beginPath(); c.moveTo(tx - tw / 2, ty); c.lineTo(tx + tw / 2, ty); c.quadraticCurveTo(tx + tw * 0.4, ty + th * 0.7, tx, ty + th); c.quadraticCurveTo(tx - tw * 0.4, ty + th * 0.7, tx - tw / 2, ty); c.fill(); noShadow();
-  star(tx + tw * 0.55, ty + th * 0.2, 12);
-  c.restore();
-
-  if (!o.background) { // Fell läuft am rechten Bildrand weich aus statt gerade abzubrechen
-    const right = 512 + 512 / zoom; const fade = c.createLinearGradient(right - 70, 0, right, 0); fade.addColorStop(0, 'rgba(0,0,0,0)'); fade.addColorStop(1, '#000');
-    c.globalCompositeOperation = 'destination-out'; c.fillStyle = fade; c.fillRect(right - 70, -200, 80, 1300); c.globalCompositeOperation = 'source-over';
-  }
-
-  /* ---------- Goldbrille ---------- */
-  const frame = (width, style) => {
-    c.strokeStyle = style; c.lineWidth = width;
-    for (const [x, y] of EYES) { c.beginPath(); c.arc(x, y, 101, 0, Math.PI * 2); c.stroke(); }
-    c.beginPath(); c.moveTo(473, 420); c.quadraticCurveTo(504, 394, 535, 420); c.moveTo(275, 422); c.lineTo(226, 402); c.moveTo(733, 422); c.lineTo(782, 402); c.stroke();
-  };
-  for (const [x, y] of EYES) {
-    const dark = c.createLinearGradient(x, y - 100, x, y + 100); dark.addColorStop(0, '#0b0f1c'); dark.addColorStop(1, '#2c3a5e');
-    blob(x, y, 100, 100, o.glasses === 'sonne' ? dark : 'rgba(255,255,255,.07)');
-    c.strokeStyle = 'rgba(255,255,255,.55)'; c.lineWidth = 10; c.beginPath(); c.arc(x, y, 80, Math.PI * 1.08, Math.PI * 1.34); c.stroke();
-  }
-  shadow('rgba(60,60,90,.45)', 14, 7); frame(24, '#a86f06'); noShadow(); frame(17, gold(240, 330, 770, 550));
+  // Kater und Kette entstehen in einem Feld von 1024 × 1024 mit den Augen auf (512, 410)
+  const layer = document.createElement('canvas'); layer.width = layer.height = 2048;
+  const l = layer.getContext('2d'); l.scale(2, 2); l.lineCap = l.lineJoin = 'round'; l.imageSmoothingQuality = 'high';
+  const [[ax, ay], [bx, by]] = o.eyes;
+  const scale = 252 / Math.hypot(bx - ax, by - ay);
+  l.save(); l.translate(512, 410); l.rotate(-Math.atan2(by - ay, bx - ax)); l.scale(scale, scale); l.drawImage(img, -(ax + bx) / 2, -(ay + by) / 2); l.restore();
 
   /* ---------- Goldkette mit Anhänger ---------- */
-  const [cx, cy, rx, ry] = [500, 742, 262, 116]; const links = 19;
+  const chain = document.createElement('canvas'); chain.width = chain.height = 2048;
+  const k = chain.getContext('2d'); k.scale(2, 2); k.lineCap = k.lineJoin = 'round';
+  const gold = (x0, y0, x1, y1) => { const g = k.createLinearGradient(x0, y0, x1, y1); [[0, '#fff2bd'], [0.3, '#f2c14b'], [0.62, '#b97a14'], [0.8, '#e2a932'], [1, '#ffe59a']].forEach(([p, v]) => g.addColorStop(p, v)); return g; };
+  const [cx, cy, rx, ry] = [508, 676, 236, 128]; const links = 30;
   for (let i = 0; i <= links; i += 1) {
-    const a = Math.PI * (0.97 - (i / links) * 0.94);
-    c.save(); c.translate(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); c.rotate(Math.atan2(-Math.cos(a) * ry, Math.sin(a) * rx) + (i % 2 ? 0.25 : -0.25));
-    shadow('rgba(50,45,40,.5)', 10, 6); c.strokeStyle = '#a86f06'; c.lineWidth = 17; c.beginPath(); c.ellipse(0, 0, 22, 14, 0, 0, Math.PI * 2); c.stroke(); noShadow();
-    c.strokeStyle = gold(-24, -18, 24, 18); c.lineWidth = 12; c.stroke(); c.restore();
+    const a = Math.PI * (1 - i / links);
+    k.save(); k.translate(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry); k.rotate(Math.atan2(-Math.cos(a) * ry, Math.sin(a) * rx) + (i % 2 ? 0.3 : -0.3));
+    k.strokeStyle = '#7d4f08'; k.lineWidth = 9.5; k.beginPath(); k.ellipse(0, 0, 14, 8.5, 0, 0, Math.PI * 2); k.stroke();
+    k.strokeStyle = gold(-14, -12, 14, 12); k.lineWidth = 7.5; k.stroke(); k.restore();
   }
-  const py = cy + ry + 52;
-  shadow('rgba(50,45,40,.5)', 16, 8); blob(cx, py, 76, 76, '#a86f06'); noShadow();
-  blob(cx, py - 2, 70, 70, gold(cx - 62, py - 66, cx + 63, py + 64)); c.strokeStyle = 'rgba(168,111,6,.65)'; c.lineWidth = 5; c.beginPath(); c.arc(cx, py - 2, 56, 0, Math.PI * 2); c.stroke();
-  c.fillStyle = '#93600a'; c.font = '900 86px Inter, Helvetica, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('€', cx - 1, py + 3);
-  star(cx + 50, py - 48, 24);
+  const py = cy + ry + 56; const disc = (r, style) => { k.fillStyle = style; k.beginPath(); k.arc(cx, py, r, 0, Math.PI * 2); k.fill(); };
+  disc(58, '#7d4f08'); disc(56, gold(cx - 50, py - 54, cx + 50, py + 54)); disc(46, gold(cx + 44, py + 50, cx - 44, py - 48));
+  k.font = '800 68px Inter, Helvetica, Arial, sans-serif'; k.textAlign = 'center'; k.textBaseline = 'middle';
+  k.fillStyle = '#6f4506'; k.fillText('€', cx, py + 5); k.fillStyle = '#ffeeb0'; k.fillText('€', cx - 1.5, py + 3);
+  // Die Enden verschwinden im Fell
+  k.globalCompositeOperation = 'destination-out'; const ends = k.createLinearGradient(0, cy + 10, 0, cy + 62); ends.addColorStop(0, '#000'); ends.addColorStop(1, 'rgba(0,0,0,0)'); k.fillStyle = ends; k.fillRect(0, 0, 1024, cy + 62);
+  l.shadowColor = 'rgba(25,20,40,.55)'; l.shadowBlur = 18; l.shadowOffsetY = 10; l.drawImage(chain, 0, 0, 1024, 1024); l.shadowColor = 'transparent';
 
-  if (o.props) for (let i = 0; i < 5; i += 1) note(828, 1076, -0.62 + i * 0.29, 1.22);
+  // Unten und an den Seiten weich auslaufen
+  l.globalCompositeOperation = 'destination-out';
+  for (const [x0, y0, x1, y1] of o.fade || []) { const g = l.createLinearGradient(x0, y0, x1, y1); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); l.fillStyle = g; l.fillRect(0, 0, 1024, 1024); }
 
-  if (work === o.size) return canvas.toDataURL(o.type, 0.86);
-  const small = document.createElement('canvas'); small.width = small.height = o.size;
-  const sc = small.getContext('2d'); sc.imageSmoothingQuality = 'high'; sc.drawImage(canvas, 0, 0, o.size, o.size);
-  return small.toDataURL(o.type, 0.86);
+  const s = o.unit / 1024;
+  c.drawImage(layer, o.face[0] - 512 * s, o.face[1] - 410 * s, o.unit, o.unit);
+  return canvas.toDataURL(o.type, 0.88);
 }
 
-const icon = { photo: 'zu', glasses: 'klar', background: true, props: true, zoom: 1, type: 'image/png' };
-const figure = { photo: 'zu', glasses: 'klar', size: 640, zoom: 0.94, type: 'image/webp' };
+const FADE = [[0, 890, 0, 1012], [60, 0, 0, 0], [964, 0, 1024, 0]];
+const icon = (size, zoom) => ({ photo: 'zu', width: size, height: size, unit: size * zoom, face: [size / 2, size * 0.43], background: true, type: 'image/png' });
+const figure = (photo) => ({ photo, width: 720, height: 720, unit: 720, face: [360, 720 * 0.4], fade: FADE, type: 'image/webp' });
+/* Startbilder: Das zeigt iOS, während die App lädt. Gesicht an derselben Stelle und gleich
+   groß wie in der Begrüßung (.hello in styles.css). [Breite, Höhe, Pixeldichte, Statusleiste] */
+const DEVICES = [
+  [375, 667, 2, 20], [375, 812, 3, 44], [414, 896, 2, 48], [414, 896, 3, 44], [390, 844, 3, 47], [428, 926, 3, 47],
+  [393, 852, 3, 59], [430, 932, 3, 59], [402, 874, 3, 62], [440, 956, 3, 62], [420, 912, 3, 68],
+  ...[[744, 1133], [768, 1024], [810, 1080], [820, 1180], [834, 1112], [834, 1194], [834, 1210], [1024, 1366], [1032, 1376]].map(([w, h]) => [w, h, 2, 24]),
+];
+const startImages = DEVICES.flatMap(([w, h, dpr, bar]) => (w > 700 ? [[w, h], [h, w]] : [[w, h]]).map(([vw, vh]) => {
+  const height = vh - bar;
+  return {
+    file: `icons/start/${vw * dpr}x${vh * dpr}.jpg`,
+    media: `(device-width: ${w}px) and (device-height: ${h}px) and (-webkit-device-pixel-ratio: ${dpr}) and (orientation: ${vw < vh ? 'portrait' : 'landscape'})`,
+    job: { photo: 'zu', width: vw * dpr, height: vh * dpr, unit: Math.min(vw, height * 0.62, 560) * dpr, face: [(vw * dpr) / 2, (bar + height * 0.44) * dpr], fade: FADE, background: true, type: 'image/jpeg' },
+  };
+}));
 const JOBS = {
-  'icons/icon-512.png': { ...icon, size: 512 },
-  'icons/icon-192.png': { ...icon, size: 192 },
-  'icons/apple-touch-icon.png': { ...icon, size: 180 },
-  'icons/icon-maskable-512.png': { ...icon, size: 512, zoom: 0.8 },
-  'media/einstein-cool.webp': { ...figure, props: true },
-  'media/einstein-spricht.webp': { ...figure, photo: 'auf', props: true },
-  'media/einstein-froh.webp': { ...figure, glasses: 'sonne', props: true },
-  'media/einstein-streng.webp': figure,
+  'icons/icon-512.png': icon(512, 1.06),
+  'icons/icon-192.png': icon(192, 1.06),
+  'icons/apple-touch-icon.png': icon(180, 1.06),
+  'icons/icon-maskable-512.png': icon(512, 0.95),
+  'media/einstein-zu.webp': figure('zu'),
+  'media/einstein-auf.webp': figure('auf'),
+  ...Object.fromEntries(startImages.map((x) => [x.file, x.job])),
 };
 (async () => {
   const browser = await chromium.launch();
   const page = await browser.newPage();
-  for (const [file, job] of Object.entries(JOBS)) {
-    const src = `data:image/webp;base64,${fs.readFileSync(path.join(root, 'tools/einstein', `${job.photo}.webp`)).toString('base64')}`;
-    const data = await page.evaluate(draw, { ...job, src, photo: PHOTOS[job.photo] });
+  for (const [file, { photo, ...job }] of Object.entries(JOBS)) {
+    const src = `data:image/webp;base64,${fs.readFileSync(path.join(root, 'tools/einstein', `${photo}.webp`)).toString('base64')}`;
+    const data = await page.evaluate(draw, { ...job, src, eyes: PHOTOS[photo].eyes });
     fs.writeFileSync(target(file), Buffer.from(data.split(',')[1], 'base64'));
   }
   await browser.close();
+  if (out) return;
+  const index = path.join(root, 'index.html');
+  const links = startImages.map((x) => `<link rel="apple-touch-startup-image" href="${x.file}" media="${x.media}">\n`).join('');
+  fs.writeFileSync(index, fs.readFileSync(index, 'utf8').replace(/(<!-- Startbilder .*-->\n)[^]*?(<!-- Ende Startbilder -->)/, `$1${links}$2`));
 })();
