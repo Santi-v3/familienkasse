@@ -50,7 +50,7 @@ Alle Beträge werden intern in Cent gespeichert, damit keine Rundungsfehler durc
 3. **Zugangsdaten eintragen:** Unter *Project Settings → API* die *Project URL* und den *Publishable key* (früher *anon public key*) kopieren und in [`config.js`](config.js) eintragen.
 4. **Login einstellen:** Unter *Authentication → URL Configuration* als *Site URL* die Adresse der App eintragen, z. B. `https://santi-v3.github.io/familienkasse/`.
 5. **Veröffentlichen:** Im GitHub-Repository unter *Settings → Pages* bei *Source* „Deploy from a branch“ wählen, Branch `main`, Ordner `/ (root)`. Nach etwa einer Minute ist die App online.
-6. **Aufs iPhone legen:** Die Adresse in Safari öffnen, dann *Teilen → Zum Home-Bildschirm*.
+6. **Aufs iPhone legen:** Die Adresse in Safari öffnen, dann *Teilen → Zum Home-Bildschirm*. Danach über das neue Symbol anmelden: Die Home-Bildschirm-App hat einen eigenen Speicher und bleibt dauerhaft angemeldet.
 7. **Familie einladen:** Selbst registrieren und „Neue Familienkasse anlegen“ wählen. Im Tab *Familie* die Einladung kopieren und per WhatsApp verschicken.
 8. **Registrierung schließen:** Wenn alle dabei sind, unter *Authentication → Sign In / Providers* die Option *Allow new users to sign up* ausschalten.
 

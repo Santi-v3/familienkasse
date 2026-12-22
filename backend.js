@@ -359,6 +359,8 @@
     const hh = list.find(h => h.id === want) || list[0];
     ls.set('fk-hh', hh.id);
     hideGate();
+    // Browser bitten, Login und Daten nicht beim Aufräumen zu löschen
+    try { navigator.storage?.persist?.(); } catch { }
 
     const store = createStore(hh.id);
     await store.start();
