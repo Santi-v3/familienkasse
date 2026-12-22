@@ -6,7 +6,8 @@ import {
 import { monthOf, templates, isRunning } from './series.js';
 import { emptyState } from './ui.js';
 import { course, slices, storyHtml } from './story.js';
-import { tellOverview, tellStats, findNews, when } from './einstein.js';
+import { tellFacts, tellOverview, tellStats, findNews, when } from './einstein.js';
+import { talk } from './talk.js';
 
 /* ---------- gemeinsame Bausteine ---------- */
 export const avatar = (id, size = '') => (member(id)?.photo
@@ -55,7 +56,14 @@ const inviteCard = () => `<div class="section"><div class="list">
   </div><p class="section-foot">Schick den Link an alle, die mitmachen. Wer ihn antippt, erstellt ein Konto und ist dabei.</p></div>`;
 
 /** Einstein mit Sprechblase; leer, wenn er in den Einstellungen ausgeschaltet ist. */
-export const einstein = (text) => (prefs.einstein ? `<div class="einstein"><img src="icons/icon-192.png" width="92" height="92" alt="Einstein"><p>${esc(text)}</p></div>` : '');
+export const einstein = (text) => (prefs.einstein ? `<div class="einstein" data-act="einstein" data-text="${esc(text)}">
+    <button type="button" aria-label="Einstein, antippen für einen Spruch"><img src="icons/icon-192.png" width="92" height="92" alt=""><img src="media/einstein-spricht.png" width="92" height="92" alt=""></button>
+    <p>${esc(text)}</p><span class="visually-hidden" role="status"></span></div>` : '');
+/** Einstein wurde angetippt: Sprüche, Fakten und zwischendurch wieder der Satz, der hier zuerst stand. */
+export function talkToEinstein(el) {
+  const [first, ...more] = tellFacts({ expenses: expenses(), today: today(), memberName, categoryName: (id) => category(id).name });
+  talk(el, [first, el.dataset.text, ...more].filter(Boolean));
+}
 export const statsWords = (list, period, at, value) => tellStats({ expenses: list, period, at, today: today(), value, categoryName: (id) => category(id).name });
 function overviewWords(transfers, m) {
   const list = (from, other) => transfers.filter((t) => t[from] === m?.id).map((t) => ({ name: memberName(t[other]), amount: t.amount }));

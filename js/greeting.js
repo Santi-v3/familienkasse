@@ -4,10 +4,12 @@
 import { $, store } from './util.js';
 import { prefs, state } from './state.js';
 import { playStory } from './story.js';
+import { reset, slideOut, swipe } from './swipe.js';
 
 const NAME = 'fk-name';
 const AWAY = 30 * 60000; // so lange muss die App im Hintergrund gewesen sein, um neu zu begrüßen
 const box = $('#hello');
+const card = $('.hello-card', box);
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 /** Name für die nächste Begrüßung merken: Beim Öffnen sind die Daten noch nicht geladen. */
 export const rememberName = (name) => { if (name && store.get(NAME) !== name) store.set(NAME, name); };
@@ -72,8 +74,9 @@ function close() {
   story?.stop();
   if (box.classList.contains('bye')) return;
   box.classList.add('bye');
-  setTimeout(() => { box.hidden = true; }, 350);
+  setTimeout(() => { box.hidden = true; reset(card); }, 350);
 }
+swipe(card, { down: () => { slideOut(card); close(); }, edge: true });
 box.addEventListener('click', async (e) => {
   const cat = e.target.closest('.hello-cat');
   const saying = box.classList.contains('say');
@@ -107,19 +110,19 @@ async function perform(content) {
 
   await wait(1300);
 
-  let card = null;
-  for (let i = 0; i < 40 && !card; i += 1) { // höchstens 6 Sekunden auf frische Daten warten
+  let news = null;
+  for (let i = 0; i < 40 && !news; i += 1) { // höchstens 6 Sekunden auf frische Daten warten
     if (!$('#gate').hidden) { await wait(900); close(); return; } // nicht angemeldet: weiter zur Anmeldung
-    card = content(i === 39);
-    if (!card) await wait(150);
+    news = content(i === 39);
+    if (!news) await wait(150);
   }
-  if (!card) { close(); return; }
-  $('.hello-news', box).innerHTML = card.html;
+  if (!news) { close(); return; }
+  $('.hello-news', box).innerHTML = news.html;
   box.classList.add('card');
   await wait(350);
   if (box.classList.contains('bye')) return;
-  story = playStory($('.hello-news', box), card.story);
-  if (await story.done && !card.news) close(); // Nichts Neues und nichts angetippt: von selbst weiter
+  story = playStory($('.hello-news', box), news.story);
+  if (await story.done && !news.news) close(); // Nichts Neues und nichts angetippt: von selbst weiter
 }
 
 export function greet(content) {

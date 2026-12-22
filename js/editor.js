@@ -70,6 +70,7 @@ export function openEditor(existing = null, opts = {}) {
     id: 'edit-expense',
     title: E.id ? 'Ausgabe bearbeiten' : 'Neue Ausgabe',
     left: 'Abbrechen', right: 'Sichern', rightAct: 'editor-save',
+    touched: Boolean(d || opts.scanFile),
     onClose: () => { if (E && !E.saved) E.fresh.forEach(deletePhoto); E = null; },
     body: `
       <div class="section"><div class="list">

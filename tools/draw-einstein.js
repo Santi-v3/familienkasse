@@ -68,7 +68,7 @@ async function draw(o) {
 }
 
 const FADE = [[0, 890, 0, 1012], [60, 0, 0, 0], [964, 0, 1024, 0]];
-const icon = (size, zoom) => ({ photo: 'zu', width: size, height: size, unit: size * zoom, face: [size / 2, size * 0.43], background: true, type: 'image/png' });
+const icon = (size, zoom, photo = 'zu') => ({ photo, width: size, height: size, unit: size * zoom, face: [size / 2, size * 0.43], background: true, type: 'image/png' });
 const figure = (photo) => ({ photo, width: 720, height: 720, unit: 720, face: [360, 720 * 0.4], fade: FADE, type: 'image/webp' });
 /* Startbilder: Das zeigt iOS, während die App lädt. Gesicht an derselben Stelle und gleich
    groß wie in der Begrüßung (.hello in styles.css). [Breite, Höhe, Pixeldichte, Statusleiste] */
@@ -90,6 +90,7 @@ const JOBS = {
   'icons/icon-192.png': icon(192, 1.06),
   'icons/apple-touch-icon.png': icon(180, 1.06),
   'icons/icon-maskable-512.png': icon(512, 0.95),
+  'media/einstein-spricht.png': icon(192, 1.06, 'auf'),
   'media/einstein-zu.webp': figure('zu'),
   'media/einstein-auf.webp': figure('auf'),
   ...Object.fromEntries(startImages.map((x) => [x.file, x.job])),

@@ -92,6 +92,72 @@ export function tellOverview({ name, hour, today, people, entries, owe, get, sta
   return say(`Alles ausgeglichen. ${stats || 'Schnurr!'}`);
 }
 
+/* ---------- Wenn man ihn antippt ---------- */
+export const SAYINGS = [
+  'Wann gibt’s Essen?',
+  'Ich will Suppe.',
+  'Ich will Würstchen. Jetzt.',
+  'Mein Napf ist halb leer. Also leer.',
+  'Ich habe seit elf Minuten nichts gegessen. Elf!',
+  'Wer hat da eine Dose aufgemacht? Ich hab’s genau gehört.',
+  'Das Würstchen war keine Ausgabe. Das war eine Investition.',
+  'Leckerlis teilen wir gerecht auf: alle für mich.',
+  'Kann ich Cheeseburger haben?',
+  'Ich habe nachgerechnet. Es fehlen Würstchen.',
+  'Streicheln kostet 2 €. Bar, bitte.',
+  'Ich zahle mit Schnurren. Das ist überall anerkannt.',
+  'Ich arbeite hier nicht. Ich wohne hier.',
+  'Mach die Tür auf. Nein, doch nicht. Doch. Nein.',
+  'Das Glas stand zu nah am Rand. Jetzt nicht mehr.',
+  'Ist das ein Karton? Das ist jetzt mein Karton.',
+  '3 Uhr nachts. Beste Zeit, um durch die Wohnung zu rennen.',
+  'Ich starre nicht die Wand an. Die Wand hat angefangen.',
+  'Huh?',
+  'Nein.',
+  'Miau. Das war Kätzisch für: Suppe.',
+  'Eines Tages kriege ich den roten Punkt.',
+  'Ich bin nicht dick. Ich bin flauschig.',
+  'Die Goldkette ist echt. Frag nicht, wer sie bezahlt hat.',
+  'Dein Pulli ist so schön schwarz. Da setz ich mich drauf.',
+  'Ich hab dich lieb. Und jetzt Futter.',
+  'Montag? Kenn ich nicht. Ich schlafe jeden Tag aus.',
+  'Tipp mich ruhig weiter an. Davon gibt’s aber auch kein Essen.',
+];
+/**
+ * Gibt eine Funktion zurück, die abwechselnd einen Spruch und etwas Wahres liefert.
+ * Kein Spruch kommt zweimal, bevor nicht alle dran waren.
+ */
+export function talker(random = Math.random) {
+  let bag = []; let last = ''; let turn = 0;
+  return (facts = []) => {
+    turn += 1;
+    if (turn % 2 === 0 && facts.length) return facts[(turn / 2 - 1) % facts.length];
+    if (!bag.length) bag = SAYINGS.filter((s) => s !== last);
+    [last] = bag.splice(Math.floor(random() * bag.length), 1);
+    return last;
+  };
+}
+/**
+ * Kleine Fakten zum letzten Monat, in dem etwas eingetragen wurde.
+ * @param {{ expenses: object[], today: string, memberName: (id: string) => string, categoryName: (id: string) => string }} o
+ */
+export function tellFacts({ expenses, today, memberName, categoryName }) {
+  const ym = expenses.map((e) => monthOf(e.date)).filter((k) => k <= monthOf(today)).sort().pop();
+  if (!ym) return [];
+  const list = expenses.filter((e) => monthOf(e.date) === ym);
+  const amount = (e) => e.amount;
+  const total = sum(list, amount);
+  const biggest = [...list].sort((a, b) => b.amount - a.amount)[0];
+  const payers = byCategory(list.map((e) => ({ cat: e.paidBy, amount: e.amount })), amount);
+  const [cat, spent] = byCategory(list, amount)[0];
+  return [
+    payers.length > 1 && payers[0][1] > payers[1][1] ? `Im ${month(ym)} hat ${memberName(payers[0][0])} am meisten bezahlt: ${about(payers[0][1])}.` : '',
+    total >= 1500 ? `Im ${month(ym)} habt ihr ${about(total)} ausgegeben. Dafür gäbe es ${String(Math.floor(total / 150)).replace(/\B(?=(\d{3})+$)/g, '.')} Würstchen. Ich sag’s nur.` : '',
+    list.length > 1 ? `Größte Ausgabe im ${month(ym)}: „${biggest.title}“ für ${about(biggest.amount)}.` : '',
+    cat === 'lebensmittel' ? `${about(spent)} für Lebensmittel im ${month(ym)}. Und wo sind meine Würstchen?` : `Für „${categoryName(cat)}“ ging im ${month(ym)} am meisten weg: ${about(spent)}.`,
+  ].filter(Boolean);
+}
+
 /* ---------- Was ist passiert, während man weg war? ---------- */
 const stamp = (x) => x.updatedAt || x.createdAt || '-';
 /** Merkzettel beim Verlassen der App: welche Einträge man in welcher Fassung schon kennt. */

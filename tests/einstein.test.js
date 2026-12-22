@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { about, greeting, findNews, remember, tellOverview, tellStats, when } from '../js/einstein.js';
+import { about, greeting, findNews, remember, SAYINGS, talker, tellFacts, tellOverview, tellStats, when } from '../js/einstein.js';
 
 const names = { food: 'Lebensmittel', out: 'Restaurant' };
 const e = (date, amount, cat = 'food') => ({ date, amount, cat });
@@ -67,4 +67,26 @@ test('Zeitangabe in Worten', () => {
   assert.equal(when(new Date(2026, 11, 21, 23, 30), now), 'gestern, 23:30 Uhr');
   assert.equal(when(new Date(2026, 11, 18, 12), now), 'Freitag');
   assert.equal(when(new Date(2026, 10, 3, 12), now), '3. November');
+});
+
+test('Antippen: Spruch und Fakt im Wechsel, kein Spruch doppelt, bevor alle dran waren', () => {
+  const next = talker();
+  const said = Array.from({ length: SAYINGS.length * 2 }, () => next(['A', 'B']));
+  assert.deepEqual(said.filter((_, i) => i % 2).slice(0, 4), ['A', 'B', 'A', 'B']);
+  assert.equal(new Set(said.filter((_, i) => i % 2 === 0)).size, SAYINGS.length);
+  const only = talker();
+  const many = Array.from({ length: 200 }, () => only());
+  assert.ok(many.every((s, i) => SAYINGS.includes(s) && s !== many[i - 1]));
+});
+
+test('Fakten stimmen und fehlen ohne Ausgaben', () => {
+  const o = { today: '2026-12-10', memberName: (id) => id, categoryName: (id) => names[id] };
+  assert.deepEqual(tellFacts({ ...o, expenses: [] }), []);
+  const list = [{ ...e('2026-12-01', 30000), paidBy: 'Mama', title: 'Edeka' }, { ...e('2026-12-02', 15000, 'out'), paidBy: 'Papa', title: 'Pizza' }, { ...e('2027-01-01', 99900), paidBy: 'Papa', title: 'Zukunft' }];
+  assert.deepEqual(tellFacts({ ...o, expenses: list }), [
+    'Im Dezember hat Mama am meisten bezahlt: 300 €.',
+    'Im Dezember habt ihr 450 € ausgegeben. Dafür gäbe es 300 Würstchen. Ich sag’s nur.',
+    'Größte Ausgabe im Dezember: „Edeka“ für 300 €.',
+    'Für „Lebensmittel“ ging im Dezember am meisten weg: 300 €.',
+  ]);
 });

@@ -1,6 +1,7 @@
 /* Bausteine im iOS-Stil: Fenster von unten (Sheet), Hinweise (Alert),
    Auswahlmenü (Action Sheet), Kurzmeldung (Toast), Foto-Großansicht. */
 import { $, esc, icon } from './util.js';
+import { reset, settle, slideBack, slideOut, swipe } from './swipe.js';
 
 /* ---------- Sheet ---------- */
 const sheet = $('#sheet');
@@ -8,12 +9,15 @@ let onSheetClose = null;
 let liveBody = null;   // Funktion, die den Inhalt bei neuen Daten neu liefert
 let lastBody = '';
 let onBack = null;
+let touched = false;   // wurde schon etwas eingegeben?
+let leaving = false;
 
 /**
  * Öffnet das Fenster von unten.
  * @param {{ id: string, title: string, left?: string, onBack?: () => void, right?: string, rightAct?: string,
- *           body: string | (() => string|null), onClose?: () => void }} o
+ *           body: string | (() => string|null), onClose?: () => void, touched?: boolean }} o
  *   left/right sind die Knöpfe in der Kopfzeile. „left“ schließt, oder ruft onBack auf.
+ *   touched: Es stehen schon Eingaben drin (Scan, Entwurf); Wegwischen fragt dann nach.
  *   Ist body eine Funktion, zeichnet refreshSheet() den Inhalt bei neuen Daten neu;
  *   liefert sie null, gibt es den Inhalt nicht mehr und das Fenster schließt sich.
  */
@@ -33,6 +37,7 @@ export function openSheet(o) {
     <div class="sheet-body" id="sheetBody">${body}</div>`;
   lastBody = body;
   onBack = o.onBack || null;
+  touched = Boolean(o.touched); leaving = false; reset(sheet);
   if (!sheet.open) sheet.showModal();
   sheet.querySelector('.sheet-body').scrollTop = 0;
   return sheet;
@@ -58,9 +63,29 @@ sheet.addEventListener('close', () => {
   fn?.();
   sheet.innerHTML = ''; sheet.dataset.id = '';
 });
-sheet.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (onBack) onBack(); else closeSheet(); } });
+/** Schließen durch die Person selbst: Das Fenster gleitet aus dem Bild. */
+async function dismiss(dir = 'down') {
+  if (leaving) return;
+  leaving = true;
+  await slideOut(sheet, dir);
+  if (!leaving) return; // inzwischen ist schon das nächste Fenster offen
+  leaving = false;
+  if (dir === 'right' && onBack) { onBack(); slideBack(sheet); return; }
+  closeSheet(); reset(sheet);
+}
+async function swiped(dir) {
+  if (touched && sheet.dataset.id.startsWith('edit-')) {
+    settle(sheet);
+    if (!(await actionSheet('Eingaben verwerfen?', [{ label: 'Verwerfen', value: true, danger: true }], 'Was du eingetragen hast, geht dann verloren.'))) return;
+  }
+  dismiss(dir);
+}
+swipe(sheet, { down: () => swiped('down'), right: () => swiped('right'), ready: () => !leaving, edge: true });
+for (const type of ['input', 'change']) sheet.addEventListener(type, () => { touched = true; });
+sheet.addEventListener('click', (e) => { if (e.target.closest('.sheet-body button') && !e.target.closest('[data-act=einstein]')) touched = true; });
+sheet.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (onBack) onBack(); else dismiss(); } });
 // Tippen neben das Fenster schließt es – außer beim Eintragen, damit nichts verloren geht
-sheet.addEventListener('click', (e) => { if (e.target === sheet && !sheet.dataset.id.startsWith('edit-')) closeSheet(); });
+sheet.addEventListener('click', (e) => { if (e.target === sheet && !sheet.dataset.id.startsWith('edit-')) dismiss(); });
 
 /* ---------- Alert / Bestätigen / Eingabe ---------- */
 const alertEl = $('#alert');
@@ -122,6 +147,8 @@ export function actionSheet(title, options, message = '') {
   });
 }
 actEl.addEventListener('click', (e) => { if (e.target === actEl) actEl.close(); });
+const slideAway = (el) => async () => { await slideOut(el); el.close(); reset(el); };
+swipe(actEl, { down: slideAway(actEl), edge: true });
 
 /* ---------- Kurzmeldung ---------- */
 let toastTimer = 0;
@@ -149,5 +176,6 @@ export function toast(message, { undo, after } = {}) {
 const lightbox = $('#lightbox');
 export function showPhoto(src) { $('img', lightbox).src = src; lightbox.showModal(); }
 lightbox.addEventListener('click', () => lightbox.close());
+swipe(lightbox, { down: slideAway(lightbox), edge: true });
 
 export const emptyState = (iconName, title, text) => `<div class="empty">${icon(iconName)}<b>${esc(title)}</b>${esc(text)}</div>`;

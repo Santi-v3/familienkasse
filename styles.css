@@ -52,7 +52,9 @@ body {
 button, input, select, textarea { font: inherit; color: inherit; letter-spacing: inherit; }
 button { cursor: pointer; background: none; border: 0; padding: 0; text-align: inherit; -webkit-user-select: none; user-select: none; }
 button:disabled { opacity: .4; cursor: default; }
-:focus-visible { outline: 3px solid var(--tint); outline-offset: 2px; border-radius: 6px; }
+/* Rand nur beim Bedienen mit der Tastatur (js/app.js setzt .keys), nie beim Tippen */
+:focus-visible { outline: none; }
+.keys :focus-visible { outline: 3px solid var(--tint); outline-offset: 2px; border-radius: 6px; }
 svg { display: block; }
 [hidden] { display: none !important; }
 h1, h2, h3, p { margin: 0; }
@@ -192,7 +194,7 @@ button.cell:active, a.cell:active, label.cell:active { background: var(--pressed
 
 /* ---------- Sheets (Fenster von unten) ---------- */
 dialog { padding: 0; border: 0; color: var(--label); background: transparent; max-width: none; max-height: none; }
-dialog::backdrop { background: rgba(0, 0, 0, .4); }
+dialog::backdrop { background: rgba(0, 0, 0, .4); opacity: calc(1 - var(--drag, 0)); }
 .sheet {
   --bg: light-dark(#f2f2f7, #1c1c1e); --cell: light-dark(#fff, #2c2c2e); --pressed: light-dark(#e5e5ea, #3a3a3c);
   width: 100%; height: calc(100dvh - env(safe-area-inset-top) - 10px); margin: auto 0 0;
@@ -206,7 +208,7 @@ dialog::backdrop { background: rgba(0, 0, 0, .4); }
   .sheet[open] { animation: pop .22s ease-out; }
 }
 @keyframes pop { from { transform: scale(.96); opacity: 0; } }
-.sheet-nav { display: grid; align-items: center; min-height: 3.4rem; padding: 6px 8px 0; flex: none; position: relative; }
+.sheet-nav { touch-action: none; display: grid; align-items: center; min-height: 3.4rem; padding: 6px 8px 0; flex: none; position: relative; }
 .sheet-nav::before { content: ""; position: absolute; top: 6px; left: 50%; width: 36px; height: 5px; border-radius: 3px; background: var(--label3); transform: translateX(-50%); }
 .sheet-title { font-weight: 600; text-align: center; padding-top: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sheet-nav .nav-btn { padding-top: 6px; }
@@ -492,8 +494,14 @@ img.av { object-fit: cover; }
 
 /* ---------- Einstein ---------- */
 .einstein { display: flex; align-items: flex-end; gap: 14px; margin: 4px var(--side) 18px; }
-.einstein img { flex: none; width: 5.2rem; height: 5.2rem; border-radius: 22.5%; }
-.einstein p { position: relative; flex: 1; min-width: 0; margin-bottom: 8px; padding: 12px 14px; border-radius: 18px; background: var(--cell); line-height: 1.4; font-size: .95rem; }
+.einstein { cursor: pointer; -webkit-user-select: none; user-select: none; }
+.einstein button { position: relative; flex: none; width: 5.2rem; height: 5.2rem; border-radius: 22.5%; overflow: hidden; transition: transform .15s; }
+.einstein:active button { transform: scale(.94); }
+.einstein img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.einstein img + img, .einstein.open img:first-child { visibility: hidden; }
+.einstein.open img + img { visibility: visible; }
+.einstein .unsaid { visibility: hidden; }
+.einstein p { align-content: center; position: relative; flex: 1; min-width: 0; margin-bottom: 8px; padding: 12px 14px; border-radius: 18px; background: var(--cell); line-height: 1.4; font-size: .95rem; }
 .einstein p::before { content: ""; position: absolute; left: -7px; bottom: 16px; width: 16px; height: 16px; background: var(--cell); transform: rotate(45deg); border-radius: 3px; }
 .sheet .einstein { margin-inline: 16px; }
 

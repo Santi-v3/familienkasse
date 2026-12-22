@@ -2,7 +2,8 @@
 import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, uid as newUid, store, MEMBER_COLORS } from './util.js';
 import { state, setPref, onChange, changed, member, memberName, me, hasAccount, isOwner, allEntries, currentBalances, isIncome, groupName } from './state.js';
 import { addMonths } from './series.js';
-import { overview, entriesView, drawEntryList, groupView, paymentTitle, welcomeCard } from './views.js';
+import { overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard } from './views.js';
+import { reset, slideBack, slideOut, swipe } from './swipe.js';
 import { statsView, statsMonth } from './stats.js';
 import { openEditor, saveEditor, editorDraft, editorIsOpen } from './editor.js';
 import { openExpense, editOpenExpense } from './detail.js';
@@ -46,10 +47,21 @@ onChange(draw);
 onChange(syncRecurring);
 onChange(() => rememberName(me()?.name));
 
+/* Wie viele Schritte man in der App schon gegangen ist: So weit geht Wischen nach rechts zurück */
+let depth = history.state?.depth ?? -1;
+let swipedBack = false;
+swipe($('.page'), {
+  ready: () => depth > 0, moving: () => $(`#v-${state.view}`),
+  right: async () => { await slideOut($(`#v-${state.view}`), 'right'); swipedBack = true; history.back(); },
+});
 function route() {
   if (state.backend && location.hash.startsWith('#einladung=')) { location.reload(); return; } // Link bei offener App angetippt
   const h = location.hash.slice(1);
   state.view = VIEWS[h] ? h : 'uebersicht';
+  if (history.state?.depth === undefined) history.replaceState({ depth: depth + 1 }, '');
+  depth = history.state.depth;
+  $$('.view').forEach(reset);
+  if (swipedBack) { swipedBack = false; slideBack($(`#v-${state.view}`)); }
   draw();
   window.scrollTo(0, 0);
 }
@@ -108,6 +120,7 @@ const actions = {
   'statement-step': (el) => stepStatement(Number(el.dataset.id)),
   zoom: (el) => showPhoto(el.src),
 
+  einstein: talkToEinstein,
   'clear-filter': () => { Object.assign(state.filter, { cat: '', person: '', group: '', month: '' }); changed(); },
   'stats-period': (el) => { state.stats.period = el.dataset.id; changed(); },
   'stats-step': (el) => { state.stats.at = addMonths(statsMonth(), Number(el.dataset.id)); changed(); },
@@ -158,6 +171,9 @@ document.addEventListener('click', (ev) => {
   const fn = actions[el.dataset.act];
   if (fn) { ev.preventDefault(); fn(el); }
 });
+// Tastatur oder Finger? Davon hängt ab, ob der blaue Rand erscheint
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Tab') document.documentElement.classList.add('keys'); });
+document.addEventListener('pointerdown', () => document.documentElement.classList.remove('keys'));
 document.addEventListener('input', (ev) => {
   if (ev.target.id === 'q') { state.filter.q = ev.target.value; drawEntryList(); }
 });
