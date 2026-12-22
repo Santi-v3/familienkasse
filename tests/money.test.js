@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  allocate, roundToTotal, splitExpense, splitByItems, balances, settleUp, dueRecurrences, addMonths,
+  allocate, roundToTotal, splitExpense, splitByItems, balances, settleUp, directDebts, statement,
 } from '../js/money.js';
 
 const sum = (o) => Object.values(o).reduce((s, v) => s + v, 0);
@@ -85,20 +85,28 @@ test('Salden und Ausgleich', () => {
   ]);
 });
 
-test('Daueraufträge: monatlich bis heute, Monatsende und Ausnahmen', () => {
-  const tmpl = { id: 'miete', title: 'Miete', amount: 90000, date: '2026-09-31'.replace('31', '30'), repeat: 'monthly', paidBy: 'papa', shares: { papa: 90000 }, skip: ['2026-11'] };
-  const due = dueRecurrences([tmpl, { id: 'miete~2026-10', date: '2026-10-30' }], '2026-12-22');
-  assert.deepEqual(due.map((d) => d.id), []); // Dezember-Termin (30.) liegt noch in der Zukunft
-  const due2 = dueRecurrences([tmpl], '2027-02-28');
-  assert.deepEqual(due2.map((d) => [d.id, d.doc.date]), [
-    ['miete~2026-10', '2026-10-30'], ['miete~2026-12', '2026-12-30'], ['miete~2027-01', '2027-01-30'], ['miete~2027-02', '2027-02-28'],
-  ]);
-  assert.equal(due2[0].doc.fromRepeat, 'miete');
-  assert.equal(due2[0].doc.repeat, undefined);
+test('Monatsabrechnung: Kindergeld wird mit dem Essensanteil verrechnet', () => {
+  const food = { date: '2026-12-06', paidBy: 'mama', amount: 40000, shares: { mama: 20000, ich: 20000 } };
+  const child = { date: '2026-12-10', kind: 'income', from: 'ich', to: 'mama', amount: 25900 };
+  const before = { date: '2026-11-03', paidBy: 'mama', amount: 10000, shares: { ich: 10000 } };
+  const s = statement([food, before], [child], 'ich', '2026-12');
+  assert.equal(s.opening, -10000);
+  assert.equal(s.share, 20000);
+  assert.equal(s.paid, 0);
+  assert.equal(s.closing, -4100); // −100 − 200 + 259 = −41 €
+  assert.equal(s.closing, balances([food, before], [child]).ich);
 });
 
-test('addMonths über Jahresgrenzen', () => {
-  assert.equal(addMonths('2026-12', 1), '2027-01');
-  assert.equal(addMonths('2026-01', -1), '2025-12');
-  assert.equal(addMonths('2026-03', -14), '2025-01');
+test('direkte Schulden: nur Gegenseitiges wird verrechnet', () => {
+  const expenses = [
+    { paidBy: 'mama', amount: 6000, shares: { mama: 2000, papa: 2000, ich: 2000 } },
+    { paidBy: 'papa', amount: 3000, shares: { papa: 1000, mama: 1000, ich: 1000 } },
+  ];
+  const payments = [{ from: 'ich', to: 'mama', amount: 2500 }]; // z. B. Kindergeld bei Mama
+  const debts = directDebts(expenses, payments);
+  assert.deepEqual(debts, [
+    { from: 'papa', to: 'mama', amount: 1000 }, { from: 'ich', to: 'papa', amount: 1000 }, { from: 'mama', to: 'ich', amount: 500 },
+  ]);
+  // Werden alle bezahlt, steht jeder auf null
+  assert.ok(Object.values(balances(expenses, [...payments, ...debts])).every((v) => v === 0));
 });

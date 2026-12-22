@@ -163,6 +163,26 @@ export function balances(expenses, payments, memberIds = []) {
 }
 
 /**
+ * Direkte Schulden: Jeder zahlt an die Person, die für ihn ausgelegt hat.
+ * Gegenseitige Schulden zweier Personen werden verrechnet, sonst nichts umverteilt.
+ * @returns {{ from: string, to: string, amount: number }[]}
+ */
+export function directDebts(expenses, payments) {
+  const pairs = new Map(); // "a|b" mit a < b: positiv heißt, a schuldet b
+  const owe = (from, to, cents) => {
+    if (from === to || !cents) return;
+    const key = from < to ? `${from}|${to}` : `${to}|${from}`;
+    pairs.set(key, (pairs.get(key) || 0) + (from < to ? cents : -cents));
+  };
+  for (const e of expenses) for (const [id, cents] of Object.entries(e.shares || {})) owe(id, e.paidBy, cents);
+  for (const p of payments) owe(p.to, p.from, p.amount);
+  return [...pairs].filter(([, v]) => v).map(([key, v]) => {
+    const [a, b] = key.split('|');
+    return v > 0 ? { from: a, to: b, amount: v } : { from: b, to: a, amount: -v };
+  }).sort((x, y) => y.amount - x.amount);
+}
+
+/**
  * Schlägt möglichst wenige Ausgleichszahlungen vor (Greedy: größter Schuldner
  * zahlt an größten Gläubiger). Für Familiengrößen ist das optimal genug.
  * @param {Record<string, number>} net  Ergebnis von balances()
@@ -192,52 +212,33 @@ export function settleUp(net) {
   return transfers;
 }
 
-/* ---------- Daueraufträge ---------- */
-
-const pad = (n) => String(n).padStart(2, '0');
-export const monthOf = (date) => date.slice(0, 7);
-export function addMonths(ym, n) {
-  let [y, m] = ym.split('-').map(Number);
-  m += n;
-  while (m < 1) { m += 12; y -= 1; }
-  while (m > 12) { m -= 12; y += 1; }
-  return `${y}-${pad(m)}`;
-}
-const daysInMonth = (ym) => { const [y, m] = ym.split('-').map(Number); return new Date(y, m, 0).getDate(); };
-
-/** Höchstens so viele Monate rückwirkend nachtragen. */
-export const MAX_BACKFILL_MONTHS = 24;
+/* ---------- Monatsabrechnung einer Person ---------- */
 
 /**
- * Ermittelt fehlende monatliche Wiederholungen von Daueraufträgen bis heute.
- * Die ID jeder Wiederholung ist `<Vorlage>~<JJJJ-MM>`. Weil die ID feststeht,
- * kann ein zweites Gerät denselben Eintrag gefahrlos noch einmal schreiben.
- *
- * @param {object[]} expenses  alle Ausgaben (mit id)
- * @param {string} today       JJJJ-MM-TT
- * @returns {{ id: string, doc: object }[]}
+ * Wirkung eines Eintrags auf den Stand einer Person (positiv = bekommt mehr).
+ * Ausgaben: ausgelegt minus eigener Anteil. Geldbewegungen: wer Geld abgibt
+ * (oder wem das eingegangene Geld gehört), bekommt den Betrag gutgeschrieben.
  */
-export function dueRecurrences(expenses, today) {
-  const existing = new Set(expenses.map((e) => e.id));
-  const result = [];
-  const current = monthOf(today);
-  const earliest = addMonths(current, -MAX_BACKFILL_MONTHS);
+export function effectOn(entry, person) {
+  if (entry.shares) return (entry.paidBy === person ? entry.amount : 0) - (entry.shares[person] || 0);
+  return (entry.from === person ? entry.amount : 0) - (entry.to === person ? entry.amount : 0);
+}
 
-  for (const t of expenses) {
-    if (t.repeat !== 'monthly' || t.fromRepeat || !t.date) continue;
-    const day = Number(t.date.slice(8, 10));
-    const skip = new Set(t.skip || []);
-    for (let m = addMonths(monthOf(t.date), 1); m <= current; m = addMonths(m, 1)) {
-      if (m < earliest || skip.has(m)) continue;
-      const date = `${m}-${pad(Math.min(day, daysInMonth(m)))}`;
-      if (date > today) break;
-      const id = `${t.id}~${m}`;
-      if (existing.has(id)) continue;
-      const { id: _id, repeat: _repeat, skip: _skip, createdAt: _created, updatedAt: _updated, ...rest } = t;
-      result.push({ id, doc: { ...rest, date, fromRepeat: t.id, photos: [], createdAt: `${date}T06:00:00.000Z`, updatedAt: `${date}T06:00:00.000Z`, createdBy: '', updatedBy: '' } });
-    }
-  }
-  return result;
+/**
+ * Erklärt den Stand einer Person für einen Monat:
+ * Stand am Anfang + ausgelegt − eigener Anteil ± Geldbewegungen = Stand am Ende.
+ * @param {string} ym  JJJJ-MM
+ */
+export function statement(expenses, payments, person, ym) {
+  const sumEffects = (list) => list.reduce((s, x) => s + effectOn(x, person), 0);
+  const all = [...expenses, ...payments];
+  const inMonth = (x) => x.date.slice(0, 7) === ym;
+  const mine = expenses.filter((e) => inMonth(e) && (e.paidBy === person || e.shares?.[person]));
+  const moves = payments.filter((p) => inMonth(p) && (p.from === person || p.to === person));
+  const opening = sumEffects(all.filter((x) => x.date.slice(0, 7) < ym));
+  const paid = mine.reduce((s, e) => s + (e.paidBy === person ? e.amount : 0), 0);
+  const share = mine.reduce((s, e) => s + (e.shares?.[person] || 0), 0);
+  return { opening, paid, share, expenses: mine, moves, closing: opening + paid - share + sumEffects(moves) };
 }
 
 /* ---------- kleine Helfer ---------- */

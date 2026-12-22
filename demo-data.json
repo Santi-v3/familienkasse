@@ -48,19 +48,19 @@
    "group": "g-haushalt",
    "paidBy": "m-mama",
    "split": {
-    "mode": "equal",
+    "mode": "shares",
     "parts": {
-     "m-mama": 1,
-     "m-papa": 1,
+     "m-mama": 2,
+     "m-papa": 2,
      "m-lena": 1,
      "m-jonas": 1
     }
    },
    "shares": {
-    "m-mama": 2184,
-    "m-papa": 2184,
-    "m-lena": 2183,
-    "m-jonas": 2183
+    "m-mama": 2911,
+    "m-papa": 2911,
+    "m-lena": 1456,
+    "m-jonas": 1456
    },
    "notes": "",
    "photos": [],
@@ -168,19 +168,19 @@
    "group": "g-haushalt",
    "paidBy": "m-papa",
    "split": {
-    "mode": "equal",
+    "mode": "shares",
     "parts": {
-     "m-mama": 1,
-     "m-papa": 1,
+     "m-mama": 2,
+     "m-papa": 2,
      "m-lena": 1,
      "m-jonas": 1
     }
    },
    "shares": {
-    "m-mama": 1578,
-    "m-papa": 1578,
-    "m-lena": 1578,
-    "m-jonas": 1578
+    "m-mama": 2104,
+    "m-papa": 2104,
+    "m-lena": 1052,
+    "m-jonas": 1052
    },
    "notes": "",
    "photos": [],
@@ -381,19 +381,19 @@
    "group": "g-haushalt",
    "paidBy": "m-mama",
    "split": {
-    "mode": "equal",
+    "mode": "shares",
     "parts": {
-     "m-mama": 1,
-     "m-papa": 1,
+     "m-mama": 2,
+     "m-papa": 2,
      "m-lena": 1,
      "m-jonas": 1
     }
    },
    "shares": {
-    "m-mama": 2353,
-    "m-papa": 2353,
-    "m-lena": 2353,
-    "m-jonas": 2353
+    "m-mama": 3137,
+    "m-papa": 3137,
+    "m-lena": 1569,
+    "m-jonas": 1569
    },
    "notes": "",
    "photos": [],
@@ -439,19 +439,19 @@
    "group": "g-haushalt",
    "paidBy": "m-jonas",
    "split": {
-    "mode": "equal",
+    "mode": "shares",
     "parts": {
-     "m-mama": 1,
-     "m-papa": 1,
+     "m-mama": 2,
+     "m-papa": 2,
      "m-lena": 1,
      "m-jonas": 1
     }
    },
    "shares": {
-    "m-mama": 1355,
-    "m-papa": 1355,
-    "m-lena": 1355,
-    "m-jonas": 1355
+    "m-mama": 1807,
+    "m-papa": 1807,
+    "m-lena": 903,
+    "m-jonas": 903
    },
    "notes": "",
    "photos": [],
@@ -528,19 +528,19 @@
    "group": "g-haushalt",
    "paidBy": "m-mama",
    "split": {
-    "mode": "equal",
+    "mode": "shares",
     "parts": {
-     "m-mama": 1,
-     "m-papa": 1,
+     "m-mama": 2,
+     "m-papa": 2,
      "m-lena": 1,
      "m-jonas": 1
     }
    },
    "shares": {
-    "m-mama": 2559,
-    "m-papa": 2558,
-    "m-lena": 2558,
-    "m-jonas": 2558
+    "m-mama": 3411,
+    "m-papa": 3411,
+    "m-lena": 1706,
+    "m-jonas": 1705
    },
    "notes": "",
    "photos": [],
@@ -679,19 +679,19 @@
    "group": "g-haushalt",
    "paidBy": "m-papa",
    "split": {
-    "mode": "equal",
+    "mode": "shares",
     "parts": {
-     "m-mama": 1,
-     "m-papa": 1,
+     "m-mama": 2,
+     "m-papa": 2,
      "m-lena": 1,
      "m-jonas": 1
     }
    },
    "shares": {
-    "m-mama": 1936,
-    "m-papa": 1936,
-    "m-lena": 1936,
-    "m-jonas": 1936
+    "m-mama": 2581,
+    "m-papa": 2581,
+    "m-lena": 1291,
+    "m-jonas": 1291
    },
    "notes": "",
    "photos": [],
@@ -741,19 +741,19 @@
    "group": "g-haushalt",
    "paidBy": "m-mama",
    "split": {
-    "mode": "equal",
+    "mode": "shares",
     "parts": {
-     "m-mama": 1,
-     "m-papa": 1,
+     "m-mama": 2,
+     "m-papa": 2,
      "m-lena": 1,
      "m-jonas": 1
     }
    },
    "shares": {
-    "m-mama": 2823,
-    "m-papa": 2823,
-    "m-lena": 2822,
-    "m-jonas": 2822
+    "m-mama": 3763,
+    "m-papa": 3763,
+    "m-lena": 1882,
+    "m-jonas": 1882
    },
    "notes": "",
    "photos": [],
@@ -913,19 +913,19 @@
    "group": "g-haushalt",
    "paidBy": "m-mama",
    "split": {
-    "mode": "equal",
+    "mode": "shares",
     "parts": {
-     "m-mama": 1,
-     "m-papa": 1,
+     "m-mama": 2,
+     "m-papa": 2,
      "m-lena": 1,
      "m-jonas": 1
     }
    },
    "shares": {
-    "m-mama": 3210,
-    "m-papa": 3210,
-    "m-lena": 3210,
-    "m-jonas": 3210
+    "m-mama": 4280,
+    "m-papa": 4280,
+    "m-lena": 2140,
+    "m-jonas": 2140
    },
    "notes": "",
    "photos": [],
@@ -1132,6 +1132,34 @@
    "updatedAt": "2026-12-20T18:00:00.000Z",
    "updatedBy": "",
    "demo": true
+  },
+  "e-demo-net": {
+   "title": "Internet",
+   "amount": 3999,
+   "date": "2026-07-03",
+   "cat": "wohnen",
+   "group": "g-haushalt",
+   "paidBy": "m-papa",
+   "split": {
+    "mode": "shares",
+    "parts": {
+     "m-mama": 1,
+     "m-papa": 1
+    }
+   },
+   "shares": {
+    "m-mama": 2000,
+    "m-papa": 1999
+   },
+   "notes": "",
+   "photos": [],
+   "items": [],
+   "repeat": "monthly",
+   "createdAt": "2026-07-03T18:00:00.000Z",
+   "createdBy": "",
+   "updatedAt": "2026-07-03T18:00:00.000Z",
+   "updatedBy": "",
+   "demo": true
   }
  },
  "payments": {
@@ -1144,7 +1172,8 @@
    "note": "per PayPal",
    "createdAt": "2026-09-30T19:00:00.000Z",
    "createdBy": "",
-   "demo": true
+   "demo": true,
+   "kind": "transfer"
   },
   "p-demo-2": {
    "from": "m-jonas",
@@ -1154,6 +1183,21 @@
    "group": "g-haushalt",
    "note": "bar",
    "createdAt": "2026-11-30T19:00:00.000Z",
+   "createdBy": "",
+   "demo": true,
+   "kind": "transfer"
+  },
+  "p-demo-kg": {
+   "kind": "income",
+   "title": "Kindergeld",
+   "from": "m-lena",
+   "to": "m-mama",
+   "amount": 25900,
+   "date": "2026-07-10",
+   "note": "",
+   "group": "",
+   "repeat": "monthly",
+   "createdAt": "2026-07-10T18:00:00.000Z",
    "createdBy": "",
    "demo": true
   }

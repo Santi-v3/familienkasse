@@ -1,22 +1,27 @@
 /* Zentraler Zustand der App und abgeleitete Werte. */
 import { MEMBER_COLORS, store } from './util.js';
-import { balances, settleUp } from './money.js';
+import { balances, settleUp, directDebts } from './money.js';
 
 export const state = {
   members: [],
   groups: [],
-  expenses: [],
-  payments: [],
+  expenses: [],           // roh aus der Datenbank, inkl. verborgener Vorlagen
+  payments: [],           // Geldübergaben und Geldeingänge
   loaded: new Set(),
   backend: null,          // Schnittstelle aus backend.js
   uid: null,
   email: '',
   household: null,
   view: 'uebersicht',
-  group: store.get('fk-group') || '',
-  filter: { q: '', cat: '', person: '', month: '' },
-  range: 'month',
+  filter: { q: '', cat: '', person: '', group: '', month: '' },
+  stats: { period: 'month', at: '', person: '', group: '' },
 };
+
+/* ---------- Einstellungen dieses Geräts ---------- */
+const PREFS = 'fk-prefs';
+const DEFAULTS = { theme: 'auto', suggest: false, reports: true, push: { entries: true, changes: true, reminders: true } };
+export const prefs = { ...DEFAULTS, ...JSON.parse(store.get(PREFS) || '{}') };
+export function setPref(key, value) { prefs[key] = value; store.set(PREFS, JSON.stringify(prefs)); changed(); }
 
 /* ---------- Neuzeichnen bündeln ---------- */
 const listeners = new Set();
@@ -41,17 +46,22 @@ export const activeMembers = () => state.members
   .filter((m) => !m.archived)
   .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(b.name));
 export const me = () => (state.uid ? state.members.find((m) => m.userId === state.uid) : null);
-
-/* ---------- Gruppen und Filter ---------- */
 export const groupName = (id) => state.groups.find((g) => g.id === id)?.name || '';
-const inGroup = (x) => !state.group || x.group === state.group;
-export const expenses = () => state.expenses.filter((e) => inGroup(e) && e.amount > 0 && e.date);
-export const payments = () => state.payments.filter((p) => inGroup(p) && p.amount > 0 && p.date);
-export const byNewest = (a, b) => (b.date || '').localeCompare(a.date || '') || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
 
-export function currentBalances() {
-  return balances(expenses(), payments(), activeMembers().map((m) => m.id));
-}
-export const currentTransfers = () => settleUp(currentBalances());
-export const monthTotal = (ym) => expenses().filter((e) => e.date.startsWith(ym)).reduce((s, e) => s + e.amount, 0);
-export const isReady = () => ['members', 'groups', 'expenses', 'payments'].every((c) => state.loaded.has(c));
+/* ---------- Einträge ---------- */
+const isValid = (x) => !x.hidden && x.amount > 0 && /^\d{4}-\d\d-\d\d$/.test(x.date || '');
+export const expenses = () => state.expenses.filter(isValid);
+export const payments = () => state.payments.filter(isValid);
+export const isIncome = (p) => p.kind === 'income';
+export const byNewest = (a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+/** Ausgaben und Geldbewegungen zusammen, neueste zuerst; `type` ist 'expense' oder 'payment'. */
+export const allEntries = () => [
+  ...expenses().map((e) => ({ ...e, type: 'expense' })),
+  ...payments().map((p) => ({ ...p, type: 'payment' })),
+].sort(byNewest);
+
+/* Der Kontostand rechnet immer über ALLE Einträge. Würde er nach Gruppe
+   gefiltert, blieben nach einem Ausgleich scheinbar Schulden stehen. */
+export const currentBalances = () => balances(expenses(), payments(), activeMembers().map((m) => m.id));
+/** Offene Zahlungen: direkt von Person zu Person, oder zusammengefasst (Einstellung der Familie). */
+export const currentTransfers = () => (state.household?.settings?.simplify ? settleUp(currentBalances()) : directDebts(expenses(), payments()));

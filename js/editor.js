@@ -1,10 +1,13 @@
 /* Ausgabe anlegen oder bearbeiten – inklusive Bon-Scan, Aufteilung nach
    Anteilen oder Artikeln, Notizen, Fotos und Daueraufträgen. */
 import { $, $$, esc, eur, icon, parseCents, centsToInput, fmtNumber, today, CATEGORIES } from './util.js';
-import { state, member, memberName, memberColor, activeMembers, me } from './state.js';
+import { state, prefs, member, memberName, memberColor, activeMembers, me, expenses, byNewest } from './state.js';
+import { templateOf } from './series.js';
 import { splitExpense, splitByItems } from './money.js';
 import { openSheet, closeSheet, toast } from './ui.js';
 import { save, newId, shrinkImage, uploadPhoto, deletePhoto } from './data.js';
+import { saveInSeries, untilOptions } from './recurring.js';
+import { notifyEntry } from './push.js';
 import { avatar } from './views.js';
 
 const MODES = [['equal', 'Gleich'], ['shares', 'Anteile'], ['items', 'Artikel'], ['exact', 'Beträge']];
@@ -62,9 +65,9 @@ export function openEditor(existing = null, opts = {}) {
   };
 
   const groups = state.groups;
-  const isOccurrence = Boolean(existing?.fromRepeat);
+  const series = existing && templateOf(state.expenses, existing);
   openSheet({
-    id: 'editor',
+    id: 'edit-expense',
     title: E.id ? 'Ausgabe bearbeiten' : 'Neue Ausgabe',
     left: 'Abbrechen', right: 'Sichern', rightAct: 'editor-save',
     onClose: () => { if (E && !E.saved) E.fresh.forEach(deletePhoto); E = null; },
@@ -88,10 +91,11 @@ export function openEditor(existing = null, opts = {}) {
         <label class="cell field"><span>Datum</span><input type="date" id="eDate" value="${esc(src.date || today())}"></label>
         <label class="cell field"><span>Kategorie</span><select id="eCat">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === (src.cat || 'lebensmittel') ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
         <label class="cell field"><span>Bezahlt von</span><select id="ePaid">${people.map((p) => `<option value="${esc(p.id)}" ${p.id === payer ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
-        ${groups.length ? `<label class="cell field"><span>Gruppe</span><select id="eGroup"><option value="">Keine</option>${groups.map((g) => `<option value="${esc(g.id)}" ${g.id === (src.group ?? (existing ? '' : state.group)) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>` : ''}
-        ${isOccurrence ? '' : `<label class="cell field"><span>Wiederholen</span><select id="eRepeat"><option value="">Nie</option><option value="monthly" ${src.repeat === 'monthly' ? 'selected' : ''}>Jeden Monat</option></select>${icon('chevronDown', 'chev')}</label>`}
+        ${groups.length ? `<label class="cell field"><span>Gruppe</span><select id="eGroup"><option value="">Keine</option>${groups.map((g) => `<option value="${esc(g.id)}" ${g.id === (src.group || '') ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>` : ''}
+        ${series ? '' : `<label class="cell field"><span>Wiederholen</span><select id="eRepeat"><option value="">Nie</option><option value="monthly" ${src.repeat === 'monthly' ? 'selected' : ''}>Jeden Monat</option></select>${icon('chevronDown', 'chev')}</label>
+        <label class="cell field" id="untilRow" hidden><span>Endet</span><select id="eUntil">${untilOptions(src.until)}</select>${icon('chevronDown', 'chev')}</label>`}
       </div>
-      ${isOccurrence ? '<p class="section-foot">Automatisch aus einem Dauerauftrag eingetragen.</p>' : '<p class="section-foot" id="repeatInfo"></p>'}
+      ${series ? '' : '<p class="section-foot" id="repeatInfo"></p>'}
       </div>
 
       <div class="section">
@@ -100,6 +104,7 @@ export function openEditor(existing = null, opts = {}) {
         <p class="section-foot" id="eHint" style="margin:0 4px 10px"></p>
         <div class="list" id="ePeople"></div>
         <p class="split-msg" id="eMsg" role="status"></p>
+        <button type="button" class="btn suggest" id="eLast" data-last hidden></button>
       </div>
 
       <div class="section">
@@ -117,7 +122,7 @@ export function openEditor(existing = null, opts = {}) {
         <div class="list"><div class="photos" id="ePhotos"></div></div>
       </div>
 
-      ${E.id ? `<div class="section"><div class="list"><button class="cell destructive" data-act="delete-expense" data-id="${esc(E.id)}">Ausgabe löschen</button></div></div>` : ''}`,
+      ${existing ? `<div class="section"><div class="list"><button class="cell destructive" data-act="delete-entry" data-col="expenses" data-id="${esc(existing.id)}">Eintrag löschen</button></div></div>` : ''}`,
   });
 
   const body = $('#sheetBody');
@@ -180,6 +185,23 @@ function drawPhotos() {
     + `<label class="add">${icon('camera')}Foto<input type="file" accept="image/*" multiple id="photoIn" hidden></label>`;
 }
 
+/** Letzte ungleiche Aufteilung dieser Kategorie, z. B. „Mama 2, Papa 1“ – als Vorschlag, nie automatisch. */
+function lastSplit() {
+  const cat = $('#eCat').value;
+  const e = expenses().filter((x) => x.cat === cat && x.id !== E.id && x.split?.mode === 'shares').sort(byNewest)
+    .find((x) => new Set(Object.values(x.split.parts)).size > 1 || Object.keys(x.split.parts).length < E.people.length);
+  if (!e || !Object.keys(e.split.parts).every((id) => E.people.includes(id))) return null;
+  const parts = e.split.parts;
+  const same = Object.keys(parts).length === E.included.size && Object.entries(parts).every(([id, w]) => E.included.has(id) && (E.weights[id] ?? 1) === w);
+  return same ? null : { parts, label: Object.entries(parts).map(([id, w]) => `${memberName(id)} ${fmtNumber(w)}`).join(', ') };
+}
+function updateSuggestion() {
+  const b = $('#eLast');
+  const s = prefs.suggest && !E.existing && (E.mode === 'shares' || E.mode === 'items') ? lastSplit() : null;
+  b.hidden = !s;
+  if (s) b.textContent = `Wie zuletzt: ${s.label}`;
+}
+
 /* ---------- Berechnen ---------- */
 function readParts() {
   const parts = {};
@@ -213,6 +235,7 @@ function update() {
   else if (E.mode === 'equal') msg.textContent = `${eur(Math.floor(total / E.included.size))} pro Person`;
   else msg.textContent = 'Passt – alles verteilt.';
 
+  updateSuggestion();
   const sum = E.items.reduce((s, i) => s + i.price, 0);
   $('#eItemSum').textContent = E.items.length ? eur(sum) : '';
   const useSum = $('[data-item-total]');
@@ -220,6 +243,7 @@ function update() {
   const rep = $('#repeatInfo');
   if (rep) {
     const on = $('#eRepeat')?.value === 'monthly';
+    $('#untilRow').hidden = !on;
     const day = Number(($('#eDate').value || today()).slice(8, 10));
     rep.textContent = on ? `Wird jeden Monat am ${day}. automatisch eingetragen (bei kürzeren Monaten am Monatsende).` : '';
   }
@@ -245,13 +269,18 @@ function onChange(e) {
   else if (t.id === 'photoIn' && t.files.length) { addPhotos([...t.files]); t.value = ''; }
   else if (t.dataset.itemOn != null) { E.items[Number(t.dataset.itemOn)].on = t.checked; drawItems(); update(); }
   else if (t.id === 'ePaid') { drawItems(); update(); }
-  else if (t.id === 'eRepeat' || t.id === 'eDate') update();
+  else if (t.id === 'eRepeat' || t.id === 'eDate' || t.id === 'eCat') update();
 }
 function onClick(e) {
   const t = e.target.closest('button,[data-act]'); if (!t || !E) return;
   const d = t.dataset;
   if (d.mode) setMode(d.mode);
-  else if (d.toggle) {
+  else if (d.last != null) {
+    const s = lastSplit(); if (!s) return;
+    E.included = new Set(Object.keys(s.parts));
+    Object.assign(E.weights, s.parts);
+    drawPeople(); drawItems(); update();
+  } else if (d.toggle) {
     if (E.included.has(d.toggle)) {
       if (E.included.size === 1) { toast('Mindestens eine Person muss beteiligt sein.'); return; }
       E.included.delete(d.toggle);
@@ -287,33 +316,31 @@ function onClick(e) {
 }
 
 /* ---------- Fotos und Bon-Scan ---------- */
+/** Lädt ein Bild hoch und hängt es an `form` – wurde das Fenster inzwischen geschlossen, wird es wieder gelöscht. */
+async function attach(form, blob) {
+  form.uploading += 1; drawPhotos();
+  const id = await uploadPhoto(await blob);
+  form.uploading -= 1;
+  if (E !== form) { if (id) deletePhoto(id); return; }
+  if (id) { form.photos.push(id); form.fresh.push(id); }
+  drawPhotos();
+}
 async function addPhotos(files) {
-  for (const f of files) {
-    E.uploading += 1; drawPhotos();
-    const id = await uploadPhoto(await shrinkImage(f));
-    if (!E) return;
-    E.uploading -= 1;
-    if (id) { E.photos.push(id); E.fresh.push(id); }
-    drawPhotos();
-  }
+  const form = E;
+  for (const f of files) { if (E !== form) return; await attach(form, shrinkImage(f)); }
 }
 
 async function scan(file) {
+  const form = E;
   const info = $('#scanInfo');
-  const set = (html) => { if (E && info) info.innerHTML = html; };
+  const set = (html) => { if (E === form && info) info.innerHTML = html; };
   set('<span class="spin" style="display:inline-block;vertical-align:-3px;width:.9rem;height:.9rem"></span> Bereite Texterkennung vor …');
   const image = await shrinkImage(file, 2000, 0.85);
-  const upload = (async () => {
-    E.uploading += 1; drawPhotos();
-    const id = await uploadPhoto(image);
-    if (!E) return;
-    E.uploading -= 1;
-    if (id) { E.photos.push(id); E.fresh.push(id); }
-    drawPhotos();
-  })();
+  if (E !== form) return;
+  const upload = attach(form, image);
   try {
     const r = await state.backend.scan(image, (p) => set(`<span class="spin" style="display:inline-block;vertical-align:-3px;width:.9rem;height:.9rem"></span> Lese den Bon … ${Math.round(p * 100)} %`));
-    if (!E) return;
+    if (E !== form) return;
     if (!r || r.fehler) { set('Kein Betrag erkannt. Bitte näher, gerade und hell fotografieren – oder von Hand eintragen.'); return; }
     const total = Math.round(Number(r.summe) * 100);
     if (r.haendler && !$('#eTitle').value) $('#eTitle').value = String(r.haendler).slice(0, 120);
@@ -361,17 +388,18 @@ export async function saveEditor() {
     createdAt: ex.createdAt || now, createdBy: ex.createdBy || state.uid || '',
     updatedAt: now, updatedBy: state.uid || '',
   };
-  if (repeat) { doc.repeat = repeat; doc.skip = ex.skip || []; }
-  if (ex.fromRepeat) doc.fromRepeat = ex.fromRepeat;
+  if (repeat) { doc.repeat = repeat; if ($('#eUntil').value) doc.until = $('#eUntil').value; }
   if (ex.demo) doc.demo = true;
 
   $('#sheetRight').disabled = true;
-  if (!(await save('expenses', id, doc))) { $('#sheetRight').disabled = false; return; }
+  const ok = E.existing && templateOf(state.expenses, ex) ? await saveInSeries('expenses', ex, doc) : await save('expenses', id, doc);
+  if (!ok) { const b = $('#sheetRight'); if (b) b.disabled = false; return; }
   E.original.filter((p) => !E.photos.includes(p)).forEach(deletePhoto);
   const isNew = !E.id;
   E.saved = true;
+  notifyEntry('expenses', doc, isNew ? '' : 'geändert');
   closeSheet();
-  toast(isNew ? (repeat ? 'Gespeichert – wird jeden Monat eingetragen' : 'Ausgabe gespeichert') : 'Änderungen gespeichert');
+  toast(isNew ? (repeat ? 'Gesichert – kommt jetzt jeden Monat' : 'Ausgabe gesichert') : 'Änderungen gesichert');
 }
 
 /** Für das Wiederherstellen nach einem Neuladen der Seite. */
@@ -379,7 +407,7 @@ export function editorDraft() {
   if (!E || !$('#eTitle')) return null;
   return {
     id: E.id, title: $('#eTitle').value, amount: $('#eAmount').value, date: $('#eDate').value,
-    cat: $('#eCat').value, group: $('#eGroup')?.value, paidBy: $('#ePaid').value, repeat: $('#eRepeat')?.value,
+    cat: $('#eCat').value, group: $('#eGroup')?.value, paidBy: $('#ePaid').value, repeat: $('#eRepeat')?.value, until: $('#eUntil')?.value,
     mode: E.mode, weights: E.weights, exact: E.exact, included: [...E.included],
     items: E.items, photos: E.photos, notes: $('#eNotes').value,
   };

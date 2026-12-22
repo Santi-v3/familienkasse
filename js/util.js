@@ -60,12 +60,16 @@ const PATHS = {
   camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/>',
   doc: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 13h7M9 17h5"/>',
   chevron: '<path d="M2 2l6 6.5L2 15" />',
+  chevronLeft: '<path d="M8 2 2 8.5 8 15"/>',
   chevronDown: '<path d="M2 4l5 5 5-5"/>',
   check: '<path d="M4 12.5l5 5L20 6.5"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/>',
   share: '<path d="M12 3v12M7.5 7.5 12 3l4.5 4.5"/><path d="M7 11H5v10h14V11h-2"/>',
   addSquare: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="M12 8v8M8 12h8"/>',
+  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/>',
+  inbox: '<path d="M12 3v9M8 8.5l4 4 4-4"/><path d="M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6h-5a3 3 0 0 1-6 0z"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>',
   arrows: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',
   note: '<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/>',
   photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
@@ -90,8 +94,8 @@ const PATHS = {
   dots: '<circle cx="6" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18" cy="12" r="1.6" fill="currentColor"/>',
 };
 export function icon(name, cls = '') {
-  const viewBox = name === 'chevron' ? '0 0 10 17' : name === 'chevronDown' ? '0 0 14 13' : '0 0 24 24';
-  const sw = name === 'chevron' ? 2.4 : 1.9;
+  const viewBox = name === 'chevron' || name === 'chevronLeft' ? '0 0 10 17' : name === 'chevronDown' ? '0 0 14 13' : '0 0 24 24';
+  const sw = name.startsWith('chevron') && name !== 'chevronDown' ? 2.4 : 1.9;
   return `<svg class="${cls}" viewBox="${viewBox}" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PATHS[name] || ''}</svg>`;
 }
 export const chevron = () => icon('chevron', 'chev');

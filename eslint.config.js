@@ -10,7 +10,7 @@ export default [
         localStorage: 'readonly', sessionStorage: 'readonly', crypto: 'readonly', console: 'readonly', fetch: 'readonly',
         setTimeout: 'readonly', clearTimeout: 'readonly', setInterval: 'readonly', requestAnimationFrame: 'readonly',
         addEventListener: 'readonly', scrollY: 'readonly', matchMedia: 'readonly', createImageBitmap: 'readonly',
-        MutationObserver: 'readonly', URL: 'readonly', File: 'readonly', Blob: 'readonly', Event: 'readonly', Intl: 'readonly',
+        MutationObserver: 'readonly', URL: 'readonly', Notification: 'readonly', caches: 'readonly', innerWidth: 'readonly', innerHeight: 'readonly', Response: 'readonly', Request: 'readonly', atob: 'readonly', btoa: 'readonly', self: 'readonly', TextEncoder: 'readonly', File: 'readonly', Blob: 'readonly', Event: 'readonly', Intl: 'readonly',
       },
     },
     rules: {

@@ -5,23 +5,27 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 **[Demo mit Beispieldaten ansehen](https://santi-v3.github.io/familienkasse/?demo)**: ohne Anmeldung, nichts wird gespeichert.
 
 <p>
-  <img src="docs/uebersicht.jpg" width="200" alt="Übersicht mit eigenem Kontostand">
-  <img src="docs/aufteilen.jpg" width="200" alt="Ausgabe nach Anteilen und Artikeln aufteilen">
-  <img src="docs/ausgaben.jpg" width="200" alt="Liste aller Ausgaben mit Suche und Filtern">
-  <img src="docs/statistik.jpg" width="200" alt="Statistik nach Monat und Kategorie">
+  <img src="docs/uebersicht.jpg" width="160" alt="Übersicht mit eigenem Stand">
+  <img src="docs/abrechnung.jpg" width="160" alt="Monatsabrechnung mit Kindergeld">
+  <img src="docs/aufteilen.jpg" width="160" alt="Aufteilung nach Anteilen und Artikeln">
+  <img src="docs/statistik.jpg" width="160" alt="Statistik zum Blättern">
+  <img src="docs/einstellungen.jpg" width="160" alt="Einstellungen mit Profil">
 </p>
 
 ## Funktionen
 
 - **Fair aufteilen:** gleichmäßig, nach Anteilen (z. B. Mama 2, Papa 1, Jonas 1, für jede Ausgabe neu einstellbar), nach festen Beträgen oder **Artikel für Artikel**. Jeder Artikel lässt sich ein- oder ausschalten und bestimmten Personen zuordnen.
 - **Kassenbon scannen:** Händler, Datum, Summe und einzelne Artikel werden direkt auf dem Gerät erkannt. Es läuft kein KI-Dienst, und das Foto verlässt das Gerät nur als Beleg in eurer Datenbank.
-- **Wer schuldet wem:** Die App zeigt deinen eigenen Stand groß an, dazu den Kontostand jeder Person und einen Vorschlag mit möglichst wenigen Ausgleichszahlungen. Ein Tipp trägt die Zahlung ein.
-- **Daueraufträge:** Miete, Strom oder Abos legt man einmal mit „Jeden Monat“ an, danach werden sie automatisch eingetragen. Einzelne Monate lassen sich löschen.
-- **Fotos und Notizen** zu jeder Ausgabe, etwa für Bons, Garantiebelege oder Hinweise
-- **Statistik:** Monatsverlauf, Kategorien, bezahlt und Anteil pro Person, größte Ausgaben
-- **Gruppen** wie „Haushalt“ oder „Urlaub 2026“, dazu Suche und Filter
-- **Teilen über das iPhone-Menü:** Einladung samt Installations-Anleitung, Anleitungs-Video, Export als CSV-Tabelle
-- **Live für alle:** Änderungen erscheinen sofort auf allen Geräten der Familie
+- **Wer schuldet wem:** Jeder sieht seinen Stand und direkt daneben, an wen er zahlt. Auf Wunsch fasst die App Schulden über mehrere Personen zusammen.
+- **Monatsabrechnung:** erklärt jeden Stand: Anfang, ausgelegt, eigener Anteil, Geldbewegungen, Ende. Monat für Monat zum Blättern.
+- **Geldübergabe und Geldeingang:** Geld zurückgeben, oder Geld verrechnen, das bei jemand anderem ankommt (z. B. Kindergeld bei Mama, das dem Kind gehört).
+- **Daueraufträge** mit festem Tag und optionalem Ende. Eine Erhöhung gilt „ab diesem Monat“, frühere Monate bleiben unverändert.
+- **Statistik:** nach Monat, Jahr oder gesamt, für die ganze Familie oder eine Person, nach Kategorie und Gruppe
+- **Mitteilungen** aufs Handy, wenn einen ein neuer Eintrag betrifft, und Erinnerungen an offene Beträge
+- **Profil** mit Name, Foto und Farbe, sichtbar für die Familie
+- **Läuft auch im Funkloch:** startet mit den letzten Daten, neue Einträge werden später nachgereicht
+- **Hilfe-Bereich:** Fehler und Wünsche melden, mit Status und Antwort
+- **Fotos, Notizen, Gruppen, Suche, Filter, Export als CSV**, Einladung über das Teilen-Menü
 - **Sicher:** Anmeldung per E-Mail und Beitritt nur mit Einladungscode. Die Datenbank erzwingt per Row Level Security, dass jede Familie nur ihre eigenen Daten sieht.
 - **Bedienbar für alle:** Die Schrift folgt der iPhone-Einstellung „Textgröße“ (Dynamic Type). Dazu gibt es Dunkelmodus, große Tippflächen und Bedienung per Tastatur und Screenreader.
 
@@ -38,42 +42,47 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 ### Aufbau
 
 ```
-index.html            App-Gerüst (Navigationsleiste, Tabs, Dialoge)
-styles.css            Designsystem im iOS-Stil (hell/dunkel, Dynamic Type)
+index.html      App-Gerüst, dazu ein Rettungsschirm, falls die App nicht startet
+styles.css      Designsystem im iOS-Stil (hell/dunkel, Dynamic Type)
+sw.js           Service Worker: App-Dateien offline, Mitteilungen
 js/
-  app.js              Einstieg: Navigation, Aktionen, Start, Daueraufträge nachtragen
-  state.js            zentraler Zustand und abgeleitete Werte
-  views.js            die vier Tabs: Übersicht, Ausgaben, Statistik, Familie
-  editor.js           Ausgabe anlegen/bearbeiten, Aufteilung, Bon-Scan, Fotos
-  detail.js           Detailansicht, Ausgleichszahlungen
-  ui.js               iOS-Bausteine: Sheet, Alert, Action Sheet, Toast
-  money.js            Rechenlogik (pur, getestet)
-  receipt.js          Bon-Parser (pur, getestet)
-  backend.js          Supabase-Anbindung hinter einer kleinen Dokument-Schnittstelle, Demo-Modus
-  install.js          animierte Anleitung „Zum Home-Bildschirm“
-tests/                Tests für Rechenlogik und Bon-Parser
-supabase.sql          Tabellen, Zugriffsregeln (RLS), Funktionen, Foto-Speicher
-media/                Anleitungs-Video (aufgenommen mit tools/record-video.js)
+  app.js        Einstieg: Navigation, Aktionen, Start
+  state.js      zentraler Zustand und abgeleitete Werte
+  views.js      Übersicht, Einträge, Familie      stats.js      Statistik
+  settings.js   Einstellungen und Profil          support.js    Hilfe, Fehlerberichte
+  editor.js     Ausgabe, Aufteilung, Bon-Scan     detail.js     Detailansicht
+  transfer.js   Geldübergabe, Geldeingang         statement.js  Monatsabrechnung
+  recurring.js  Daueraufträge in der Oberfläche   push.js       Mitteilungen
+  ui.js         iOS-Bausteine: Sheet, Alert, Action Sheet, Toast
+  backend.js    Supabase: Anmeldung, Daten, Fotos; Demo-Modus
+  money.js      Rechenlogik          \
+  series.js     Daueraufträge         | pur und
+  receipt.js    Bon-Parser            | getestet
+  store.js      Cache, Warteschlange /
+supabase.sql    Tabellen, Zugriffsregeln (RLS), Funktionen
+supabase/functions/notify/   Versand der Mitteilungen (Web Push ohne Bibliotheken)
+tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291
 ```
 
 ### Ein paar Details
 
 - **Beträge in Cent:** Alle Beträge sind ganze Cent, so entstehen keine Rundungsfehler durch Kommazahlen. Aufgeteilt wird nach dem Verfahren des größten Rests (Hare-Niemeyer). Dadurch ergeben die Anteile immer exakt den Gesamtbetrag.
 - **Artikel-Aufteilung:** Gerundet wird erst am Ende. Die Differenz zwischen Artikelsumme und Bon-Betrag, etwa durch Rabatt oder Pfand, wird anteilig verteilt.
-- **Schuldenausgleich:** Ein Greedy-Verfahren schlägt möglichst wenige Überweisungen vor. Der größte Schuldner zahlt an den größten Gläubiger.
-- **Daueraufträge ohne Server-Job:** Jede Wiederholung hat eine feste ID (`<Vorlage>~<JJJJ-MM>`). Öffnen zwei Geräte gleichzeitig die App, schreiben beide denselben Eintrag, und es entstehen keine Duplikate. Gelöschte Monate merkt sich die Vorlage.
-- **Optimistische Updates:** Änderungen erscheinen sofort und werden bei einem Fehler zurückgenommen. Live-Updates kommen über Supabase Realtime, als Absicherung wird zusätzlich regelmäßig abgeglichen.
+- **Daueraufträge ohne Server-Job:** Jede Wiederholung hat eine feste ID (`<Vorlage>~<JJJJ-MM>`) und wird nur angelegt, wenn es sie noch nicht gibt. Zwei Geräte gleichzeitig erzeugen deshalb keine Duplikate.
+- **Nichts geht verloren:** Änderungen erscheinen sofort. Ohne Internet warten sie in einer Warteschlange, die einen Neustart übersteht. Lehnt der Server etwas ab, wird es zurückgenommen und gemeldet, nicht endlos wiederholt.
+- **Keine Anmelde-Schleife:** Ein Funkloch meldet niemanden ab, jede Anfrage hat ein Zeitlimit, und die App lädt nie zweimal kurz hintereinander von selbst neu.
 
 ## Einrichtung (ca. 15 Minuten, kostenlos)
 
 1. **Supabase-Projekt anlegen:** Auf [supabase.com](https://supabase.com) mit GitHub anmelden und ein neues Projekt anlegen. Tarif *Free*, Region *Central EU (Frankfurt)*.
-2. **Datenbank einrichten:** Im *SQL Editor* den Inhalt von [`supabase.sql`](supabase.sql) einfügen und auf *Run* drücken.
+2. **Datenbank einrichten:** Im *SQL Editor* den Inhalt von [`supabase.sql`](supabase.sql) einfügen und auf *Run* drücken. Nach Updates das Skript einfach erneut ausführen, vorhandene Daten bleiben erhalten.
 3. **Zugangsdaten eintragen:** Unter *Project Settings → API Keys* die *Project URL* und den *Publishable key* kopieren und in [`config.js`](config.js) eintragen. Der Schlüssel darf öffentlich sein.
 4. **Login einstellen:**
    - Unter *Authentication → Sign In / Providers → Email* die Option *Confirm email* ausschalten. Der Gratis-Mailversand erreicht nur Teammitglieder.
    - Unter *URL Configuration* die Adresse der App als *Site URL* und als *Redirect URL* eintragen.
 5. **Veröffentlichen:** *Settings → Pages* öffnen und *Deploy from a branch* mit `main` und `/ (root)` wählen.
-6. **Familie einladen:**
+6. **Mitteilungen einrichten** (optional): Unter *Edge Functions* auf *Deploy a new function → Via Editor*, als Namen `notify` eingeben, den Inhalt von [`supabase/functions/notify/index.ts`](supabase/functions/notify/index.ts) einfügen und *Deploy* drücken. Die Schlüssel erzeugt die Funktion selbst. Auf dem iPhone klappt es ab iOS 16.4 in der App vom Home-Bildschirm.
+7. **Familie einladen:**
    - Registrieren und „Neue Familienkasse anlegen“ wählen.
    - Im Tab *Familie* auf *Einladung senden* tippen.
    - Wenn alle dabei sind, die Registrierung in Supabase schließen: *Allow new users to sign up* ausschalten.

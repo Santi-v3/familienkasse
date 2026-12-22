@@ -1,11 +1,12 @@
 /* Speichern, Ändern, Löschen – mit verständlichen Fehlermeldungen. */
 import { state } from './state.js';
+import { isOffline } from './store.js';
 import { toast } from './ui.js';
 
 export function errorText(e) {
   console.error(e);
   const m = String(e?.message || '');
-  if (/fetch|network|offline/i.test(m)) return 'Keine Internetverbindung. Bitte später noch einmal versuchen.';
+  if (isOffline(e)) return 'Keine Internetverbindung. Bitte später noch einmal versuchen.';
   if (e?.code === '42501' || /row-level security|permission/i.test(m)) return 'Keine Berechtigung für diese Familie.';
   if (/quota|exceed|too large|payload/i.test(m)) return 'Der Speicher ist voll oder die Datei ist zu groß.';
   return 'Speichern hat nicht geklappt. Bitte noch einmal versuchen.';
@@ -22,6 +23,34 @@ export async function patch(col, id, fields) {
 }
 export async function remove(col, id) {
   try { await ref(col, id).delete(); return true; } catch (e) { toast(errorText(e)); return false; }
+}
+
+/* ---------- mehrere Änderungen auf einmal (Daueraufträge) ---------- */
+let batching = false;
+export const isBatching = () => batching;
+
+/**
+ * Schreibt eine Änderungsliste aus series.js. Bricht beim ersten Fehler ab.
+ * @param {{ id: string, doc: object|null }[]} changes
+ * @returns {Promise<false | (() => Promise<boolean>)>}  bei Erfolg eine Rückgängig-Funktion
+ */
+export async function applyChanges(col, changes) {
+  const before = changes.map(({ id }) => {
+    const old = state[col].find((x) => x.id === id);
+    if (!old) return { id, doc: null };
+    const { id: _id, ...doc } = old;
+    return { id, doc };
+  });
+  batching = true; // solange nichts automatisch nachtragen
+  try {
+    for (const { id, doc } of changes) if (!(await (doc ? save(col, id, doc) : remove(col, id)))) return false;
+  } finally { batching = false; }
+  return async () => Boolean(await applyChanges(col, before));
+}
+
+/** Legt einen Eintrag nur an, wenn es ihn noch nicht gibt (überschreibt nie). */
+export async function createIfMissing(col, id, doc) {
+  try { await ref(col, id).create(doc); } catch (e) { console.error(e); } // nächster Start versucht es erneut
 }
 
 /* ---------- Fotos ---------- */
