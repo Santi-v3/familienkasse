@@ -37,10 +37,13 @@
           <p class="gnav"><a class="btn wide" href="?demo">Demo mit Beispieldaten ansehen</a></p>`,
         signup: `<h2>Konto erstellen</h2><p class="muted">Jedes Familienmitglied legt ein eigenes Konto an und tritt danach mit dem Einladungscode eurer Familie bei.</p><form data-g="signup"><label>E-Mail<input id="gEmail" type="email" autocomplete="email" required></label><label>Passwort (mind. 8 Zeichen)<input id="gPw" type="password" autocomplete="new-password" minlength="8" required></label><p class="gmsg msg"></p><button class="pri wide">Konto erstellen</button></form>
           <p class="gnav"><button class="ghost" data-g="login">Ich habe schon ein Konto</button></p>`,
-        forgot: `<h2>Passwort vergessen</h2><p class="muted">Du bekommst eine E-Mail mit einem Link zum Zurücksetzen.</p><form data-g="forgot"><label>E-Mail<input id="gEmail" type="email" autocomplete="email" required></label><p class="gmsg msg"></p><button class="pri wide">Link senden</button></form>
+        forgot: `<h2>Passwort vergessen</h2><p class="muted">Du bekommst eine E-Mail mit einem Link zum Zurücksetzen. Kommt keine an, leg einfach ein neues Konto an und tritt mit dem Einladungscode eurer Familie wieder bei – alle Ausgaben bleiben erhalten.</p><form data-g="forgot"><label>E-Mail<input id="gEmail" type="email" autocomplete="email" required></label><p class="gmsg msg"></p><button class="pri wide">Link senden</button></form>
           <p class="gnav"><button class="ghost" data-g="login">Zurück zur Anmeldung</button></p>`
       };
-      const draw = m => { showGate(forms[m]); setTimeout(() => gate.querySelector('input')?.focus(), 50); };
+      const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      const standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+      const tip = ios && !standalone ? `<p class="iostip"><b>Tipp fürs iPhone/iPad:</b> Tippe erst unten auf <b>Teilen</b> → <b>Zum Home-Bildschirm</b> und melde dich dann über das neue Symbol an. Dort bleibst du dauerhaft angemeldet.</p>` : '';
+      const draw = m => { showGate(m === 'forgot' ? forms[m] : forms[m].replace('</h2>', '</h2>' + tip)); setTimeout(() => { if (!ios) gate.querySelector('input')?.focus(); }, 50); };
       draw(mode);
       gate.onclick = e => { const b = e.target.closest('button[data-g]'); if (b) draw(b.dataset.g); };
       gate.onsubmit = async e => {
