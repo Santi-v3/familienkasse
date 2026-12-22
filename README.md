@@ -1,5 +1,7 @@
 # Familienkasse
 
+<img src="icons/icon-192.png" width="96" align="right" alt="Einstein, der Kater mit Goldbrille, ist das App-Symbol">
+
 Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. Man trägt Ausgaben ein, teilt sie fair auf, scannt Kassenbons und sieht jederzeit, wer wem wie viel schuldet. Die App ist für iPhone und iPad gebaut und lässt sich wie eine App auf den Home-Bildschirm legen. Sie läuft dann im Vollbild und bleibt angemeldet. Große Schrift und klare Beschriftungen machen sie auch für ältere Familienmitglieder leicht bedienbar.
 
 **[Demo mit Beispieldaten ansehen](https://santi-v3.github.io/familienkasse/?demo)**: ohne Anmeldung, nichts wird gespeichert.
@@ -21,6 +23,7 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 - **Geldübergabe und Geldeingang:** Geld zurückgeben, oder Geld verrechnen, das bei jemand anderem ankommt (z. B. Kindergeld bei Mama, das dem Kind gehört).
 - **Daueraufträge** mit festem Tag und optionalem Ende. Eine Erhöhung gilt „ab diesem Monat“, frühere Monate bleiben unverändert.
 - **Statistik:** nach Monat, Jahr oder gesamt, für alle oder eine Person, nach Kategorie und Anlass
+- **Einstein**, der Hauskater und das Maskottchen: begrüßt beim Öffnen mit einem echten Miauen und erklärt Stand und Statistik in einfachen Sätzen. Die Sätze entstehen nach festen Regeln auf dem Gerät, ohne KI-Dienst. In den Einstellungen abschaltbar.
 - **Mitteilungen** aufs Handy, wenn einen ein neuer Eintrag betrifft, und Erinnerungen an offene Beträge
 - **Gruppen mit Einladungslink:** Link antippen, Konto erstellen, dabei. Jedes Konto ist fest mit genau einer Person der Gruppe verbunden. Man kann in mehreren Gruppen sein, z. B. Familie und WG.
 - **Profil** mit Name, Foto und Farbe, sichtbar für die Gruppe
@@ -55,14 +58,17 @@ js/
   transfer.js   Geldübergabe, Geldeingang         statement.js  Monatsabrechnung
   recurring.js  Daueraufträge in der Oberfläche   push.js       Mitteilungen
   ui.js         iOS-Bausteine: Sheet, Alert, Action Sheet, Toast
+  greeting.js   Begrüßung mit Bild und Ton
   gate.js       Anmelden, Einladung annehmen, Gruppe anlegen
   backend.js    Supabase: Start, Gruppen, Daten, Fotos; Demo-Modus
   money.js      Rechenlogik          \
-  series.js     Daueraufträge         | pur und
-  receipt.js    Bon-Parser            | getestet
+  series.js     Daueraufträge         |
+  receipt.js    Bon-Parser            | pur und
+  einstein.js   Sätze von Einstein    | getestet
   store.js      Cache, Warteschlange /
 supabase.sql    Tabellen, Zugriffsregeln (RLS), Funktionen
 supabase/functions/notify/   Versand der Mitteilungen (Web Push ohne Bibliotheken)
+tools/          erzeugt Maskottchen, App-Symbole und Anleitungsvideo
 tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291
 ```
 

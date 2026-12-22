@@ -34,6 +34,7 @@ export async function openSupport() {
   await loadList();
 }
 const formBody = () => `
+  ${prefs.einstein ? '<div class="einstein"><img src="media/einstein-froh.webp" width="92" height="92" alt="Einstein"><p>Klappt etwas nicht, oder fehlt dir etwas? Schreib es auf, ich gebe es weiter.</p></div>' : ''}
   <div class="section"><div class="list">
     <label class="cell field"><span>Worum geht es?</span><select id="sKind">${KINDS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
     <label class="cell field stack"><textarea id="sText" rows="5" maxlength="2000" placeholder="Was ist passiert, und was hättest du erwartet?" aria-label="Beschreibung"></textarea></label>

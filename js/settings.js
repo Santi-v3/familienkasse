@@ -27,6 +27,8 @@ export function settingsView() {
     toggle('simplify', 'Schulden zusammenfassen', state.household?.settings?.simplify),
     'Aus: Jeder zahlt direkt an die Person, die für ihn ausgelegt hat. An: Die App verrechnet über mehrere Personen, damit weniger Überweisungen nötig sind. Gilt für die ganze Gruppe.')}
     ${section('', toggle('suggest', 'Letzte Aufteilung vorschlagen', prefs.suggest), 'Zeigt beim Eintragen einen Knopf mit den Anteilen vom letzten Mal, z. B. „Mama 2, Papa 1“. Gilt nur auf diesem Gerät.')}
+    ${section('Einstein', toggle('einstein', 'Einstein anzeigen', prefs.einstein) + toggle('sound', 'Beim Öffnen miauen', prefs.sound && prefs.einstein, !prefs.einstein),
+    'Einstein ist die Hauskatze. Er begrüßt dich und erklärt die Zahlen. Er rechnet nur auf deinem Gerät. Ist das iPhone stumm geschaltet, bleibt auch er still.')}
     ${section('Darstellung', `<div class="cell"><div class="seg grow">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button class="${prefs.theme === v ? 'on' : ''}" aria-pressed="${prefs.theme === v}" data-act="theme" data-id="${v}">${l}</button>`).join('')}</div></div>`,
     'Die Schriftgröße übernimmt die App vom iPhone: Einstellungen → Anzeige & Helligkeit → Textgröße.')}
     ${section('App und Daten', navRow('install', 'Als App installieren') + navRow('export', 'Als Tabelle exportieren') + (demo ? '<button class="cell destructive" data-act="clear-demo">Beispieldaten entfernen</button>' : ''))}
@@ -54,7 +56,7 @@ function pushSection() {
 export async function changeSetting(el) {
   const key = el.dataset.setting;
   const on = el.checked;
-  if (key === 'suggest' || key === 'reports') setPref(key, on);
+  if (['suggest', 'reports', 'einstein', 'sound'].includes(key)) setPref(key, on);
   else if (key === 'simplify') {
     try { state.household = await state.backend.updateHousehold({ settings: { ...state.household.settings, simplify: on } }); } catch (e) { setupHint(e); }
     changed();

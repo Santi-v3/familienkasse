@@ -1,10 +1,11 @@
 /* Die Tabs Übersicht, Einträge und Gruppe (Statistik: stats.js). */
 import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, dateLabel } from './util.js';
 import {
-  state, member, memberName, memberColor, activeMembers, me, hasAccount, isOwner, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
+  state, prefs, member, memberName, memberColor, activeMembers, me, hasAccount, isOwner, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
 } from './state.js';
 import { monthOf, templates, isRunning } from './series.js';
 import { emptyState } from './ui.js';
+import { tellOverview, tellStats } from './einstein.js';
 
 /* ---------- gemeinsame Bausteine ---------- */
 export const avatar = (id, size = '') => (member(id)?.photo
@@ -52,6 +53,18 @@ const inviteCard = () => `<div class="section"><div class="list">
     <button class="cell action" data-act="share-invite">${icon('share')}<span class="cell-main"><span class="cell-title">Andere einladen</span></span></button>
   </div><p class="section-foot">Schick den Link an alle, die mitmachen. Wer ihn antippt, erstellt ein Konto und ist dabei.</p></div>`;
 
+/** Einstein mit Sprechblase; leer, wenn er in den Einstellungen ausgeschaltet ist. */
+export const einstein = ({ pose, text }) => (prefs.einstein ? `<div class="einstein"><img src="media/einstein-${pose}.webp" width="92" height="92" alt="Einstein"><p>${esc(text)}</p></div>` : '');
+export const statsWords = (list, period, at, value) => tellStats({ expenses: list, period, at, today: today(), value, categoryName: (id) => category(id).name });
+function overviewWords(transfers, m) {
+  const list = (from, other) => transfers.filter((t) => t[from] === m?.id).map((t) => ({ name: memberName(t[other]), amount: t.amount }));
+  const month = monthOf(today());
+  return tellOverview({
+    name: m?.name || '', hour: new Date().getHours(), today: today(), people: activeMembers().length, entries: allEntries(), owe: list('from', 'to'), get: list('to', 'from'),
+    stats: expenses().some((e) => monthOf(e.date) === month) ? statsWords(expenses(), 'month', month, (e) => e.amount) : null,
+  });
+}
+
 /* ---------- Übersicht ---------- */
 export function overview() {
   const wait = placeholder('Übersicht');
@@ -75,6 +88,7 @@ export function overview() {
   const recent = allEntries().slice(0, 5);
 
   return `${largeTitle('Übersicht')}
+    ${einstein(overviewWords(transfers, m))}
     ${hero}
     ${activeMembers().length < 2 ? inviteCard() : ''}
     <div class="actions">

@@ -3,7 +3,7 @@ import { esc, eur, eurRound, icon, chevron, catIcon, category, today, monthLabel
 import { state, memberName, groupName, expenses } from './state.js';
 import { addMonths, monthOf } from './series.js';
 import { emptyState } from './ui.js';
-import { avatar, entryRow, placeholder, selectChip } from './views.js';
+import { avatar, einstein, entryRow, placeholder, selectChip, statsWords } from './views.js';
 
 const PERIODS = [['month', 'Monat'], ['year', 'Jahr'], ['all', 'Gesamt']];
 const sum = (list, value) => list.reduce((s, e) => s + value(e), 0);
@@ -76,6 +76,7 @@ export function statsView() {
       ${selectChip('sPerson', person ? `Nur ${memberName(person)}` : 'Alle Personen', person, [['', 'Alle Personen'], ...state.members.map((m) => [m.id, `Nur ${m.name}`])])}
       ${state.groups.length ? selectChip('sGroup', group ? groupName(group) : 'Alle Anlässe', group, [['', 'Alle Anlässe'], ...state.groups.map((g) => [g.id, g.name])]) : ''}
     </div>
+    ${einstein(statsWords(all, period, at, value))}
     <div class="section"><div class="chart">
       ${period === 'all' ? '<div class="period"><h2>Gesamt</h2></div>' : `<div class="period">
         <button class="step" data-act="stats-step" data-id="${-step}" aria-label="Früher">${icon('chevronLeft')}</button>

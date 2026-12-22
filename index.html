@@ -84,6 +84,17 @@
   </nav>
 
   <input type="file" accept="image/*" id="quickScan" hidden>
+  <div class="hello" id="hello" hidden><div class="hello-cat"><img src="media/einstein-cool.webp" alt="Einstein, die Katze"><img src="media/einstein-spricht.webp" alt=""></div><p class="hello-text"></p></div>
+  <script>
+    // Begrüßung (js/greeting.js) sofort zeigen: nur beim Öffnen, nicht beim Neuladen oder bei besonderen Links
+    try {
+      const off = JSON.parse(localStorage.getItem('fk-prefs') || '{}').einstein === false;
+      if (!off && !sessionStorage.getItem('fk-hallo') && !/access_token|type=/.test(location.hash)) document.getElementById('hello').hidden = false;
+      sessionStorage.setItem('fk-hallo', '1');
+      // Startet die App nicht, darf die Begrüßung den Rettungsschirm nicht verdecken
+      setTimeout(() => { document.getElementById('hello').hidden = true; }, 9000);
+    } catch { /* kein Speicher: keine Begrüßung */ }
+  </script>
   <div class="rescue" id="rescue" hidden><h2>Die App konnte nicht starten</h2><p>Deine Daten sind sicher. Meist hilft es, neu zu laden.</p><button class="btn primary" onclick="fkRescue()">Neu laden</button></div>
   <div class="gate" id="gate" hidden></div>
   <dialog class="sheet" id="sheet" aria-modal="true"></dialog>

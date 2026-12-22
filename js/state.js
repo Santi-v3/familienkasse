@@ -19,7 +19,7 @@ export const state = {
 
 /* ---------- Einstellungen dieses Geräts ---------- */
 const PREFS = 'fk-prefs';
-const DEFAULTS = { theme: 'auto', suggest: false, reports: true, push: { entries: true, changes: true, reminders: true } };
+const DEFAULTS = { theme: 'auto', suggest: false, reports: true, einstein: true, sound: true, push: { entries: true, changes: true, reminders: true } };
 export const prefs = { ...DEFAULTS, ...JSON.parse(store.get(PREFS) || '{}') };
 export function setPref(key, value) { prefs[key] = value; store.set(PREFS, JSON.stringify(prefs)); changed(); }
 

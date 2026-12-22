@@ -17,6 +17,7 @@ import { openSheet, closeSheet, sheetOpen, refreshSheet, toast, promptBox, confi
 import { save, patch, remove, errorText } from './data.js';
 import { openSupport, sendReport, reportCrash } from './support.js';
 import { installGuide } from './install.js';
+import { greet, rememberName } from './greeting.js';
 import { init as initBackend } from './backend.js';
 import { friendly } from './gate.js';
 
@@ -42,6 +43,7 @@ function draw() {
 }
 onChange(draw);
 onChange(syncRecurring);
+onChange(() => rememberName(me()?.name));
 
 function route() {
   if (state.backend && location.hash.startsWith('#einladung=')) { location.reload(); return; } // Link bei offener App angetippt
@@ -79,7 +81,7 @@ async function settle(el) {
   else if (choice === 'remind') {
     const target = member(from)?.userId;
     const pushed = target && target !== state.uid
-      && await send('reminders', [{ user_id: target, title: 'Offener Betrag', body: `Du schuldest ${memberName(to)} noch ${eur(amount)}.` }]);
+      && await send('reminders', [{ user_id: target, title: 'Einstein erinnert dich', body: `Du schuldest ${memberName(to)} noch ${eur(amount)}.` }]);
     if (pushed) { toast(`Mitteilung an ${memberName(from)} geschickt`); return; }
     const text = `Hallo ${memberName(from)}, in der Familienkasse sind noch ${eur(amount)} an ${memberName(to)} offen. ${appUrl()}`;
     share({ text }, text, 'Nachricht kopiert, jetzt z. B. in WhatsApp einfügen');
@@ -351,6 +353,7 @@ function restoreDraft() {
 }
 
 /* ---------- Start ---------- */
+greet();
 window.fkAlive = true; // alle Module geladen, siehe Rettungsschirm in index.html
 async function start() {
   applyTheme();

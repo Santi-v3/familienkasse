@@ -1,12 +1,13 @@
 // Nimmt media/video.html als Video auf und wandelt es in media/anleitung.mp4 um.
 // Voraussetzungen: Playwright und ffmpeg. Aufruf (Server muss laufen):
 //   python3 -m http.server 8765 &  node tools/record-video.js
-import { chromium } from 'playwright';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createRequire } from 'node:module';
 
+const { chromium } = createRequire(import.meta.url)('playwright');
 const dir = mkdtempSync(join(tmpdir(), 'fk-video-'));
 const size = { width: 540, height: 960 };
 const browser = await chromium.launch();
