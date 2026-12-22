@@ -39,7 +39,7 @@ export function course(list, until, n = 6) {
 const legend = (parts, total) => `<ul class="ring-legend">${parts.map((p, i) => `<li style="--i:${i}">${p.badge}<span>${esc(p.name)}</span><b data-count="${p.value}">${eurRound(p.value)}</b><small>${Math.round((p.value / total) * 100)} %</small></li>`).join('')}</ul>`;
 const ring = (parts, title, label) => {
   const total = parts.reduce((s, p) => s + p.value, 0);
-  return `<div class="ring"><div class="ring-chart"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(label)}: ${esc(parts.map((p) => `${p.name} ${eurRound(p.value)}`).join(', '))}"><g></g><g></g></svg>
+  return `<div class="ring"><div class="ring-chart"><svg viewBox="0 0 120 120" role="img" aria-label="${esc(label)}: ${esc(parts.map((p) => `${p.name} ${eurRound(p.value)}`).join(', '))}"><circle class="ring-base" cx="60" cy="60" r="49"/><g></g><g></g></svg>
     <p><b data-count="${total}">${eurRound(total)}</b>${esc(title)}</p></div>${legend(parts, total)}</div>`;
 };
 const columns = ({ months, who }) => {
@@ -76,14 +76,13 @@ function sweepRing(group, parts, sweep) {
 
 /**
  * Spielt den Rückblick ab: ein Thema nach dem anderen. Wer selbst tippt, übernimmt.
- * @returns {{ done: Promise<boolean>, stop: () => void }} done: true, wenn alles von selbst durchgelaufen ist
+ * @returns {{ stop: () => void }}
  */
 export function playStory(root, data) {
   const stage = $('.story-stage', root);
-  if (!stage) return { done: Promise.resolve(true), stop() {} };
+  if (!stage) return { stop() {} };
   const keys = Object.keys(TABS).filter((k) => has(data, k));
-  let frame = 0; let timer = 0; let previous = null; let finish;
-  const done = new Promise((r) => { finish = r; });
+  let frame = 0; let timer = 0; let previous = null;
 
   function show(key) {
     cancelAnimationFrame(frame);
@@ -112,13 +111,13 @@ export function playStory(root, data) {
     };
     step(performance.now());
   }
-  const stop = () => { clearTimeout(timer); cancelAnimationFrame(frame); finish(false); };
+  const stop = () => { clearTimeout(timer); cancelAnimationFrame(frame); };
   function next(i) {
     show(keys[i]);
     const ms = keys[i] === 'news' ? 4500 : 3600;
-    timer = setTimeout(() => { if (i + 1 < keys.length) next(i + 1); else finish(true); }, ms);
+    if (i + 1 < keys.length) timer = setTimeout(() => next(i + 1), ms);
   }
   root.onclick = (e) => { const tab = e.target.closest('[data-story]'); if (tab) { stop(); show(tab.dataset.story); } };
   if (calm()) show(keys[0]); else next(0);
-  return { done, stop };
+  return { stop };
 }

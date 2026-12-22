@@ -1,4 +1,4 @@
-/* Wischgesten wie auf dem iPhone: nach unten schließt, nach rechts geht zurück.
+/* Wischgesten wie auf dem iPhone: nach unten schließt, nach rechts geht zurück, nach oben geht es in die App.
    Das Fenster folgt dem Finger und federt zurück, wenn man zu kurz wischt. */
 const START = 4; // ab so vielen Punkten steht die Richtung fest
 const EDGE = 22; // hier beginnt die eigene Zurück-Geste von iOS
@@ -6,14 +6,15 @@ const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Ist alles über dem Finger ganz nach oben gescrollt? Sonst soll Wischen nach unten scrollen. */
 const atTop = (el, root) => { for (let n = el; n; n = n.parentElement) { if (n.scrollTop > 0) return false; if (n === root) break; } return true; };
+const atBottom = (el, root) => { for (let n = el; n; n = n.parentElement) { if (/auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight - n.clientHeight - n.scrollTop > 1) return false; if (n === root) break; } return true; };
 /** Liegt der Finger auf etwas, das man seitlich scrollt? */
 const scrollsSideways = (el, root) => {
   for (let n = el; n && n !== root; n = n.parentElement) if (n.scrollWidth > n.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(n).overflowX)) return true;
   return false;
 };
 function place(el, dir, distance) {
-  el.style.translate = dir === 'down' ? `0 ${distance}px` : `${distance}px 0`;
-  el.style.setProperty('--drag', Math.min(1, distance / (dir === 'down' ? innerHeight : innerWidth))); // Hintergrund wird heller
+  el.style.translate = dir === 'right' ? `${distance}px 0` : `0 ${dir === 'up' ? -distance : distance}px`;
+  el.style.setProperty('--drag', Math.min(1, distance / (dir === 'right' ? innerWidth : innerHeight))); // Hintergrund wird heller
 }
 /** Stellt das Element wieder an seinen Platz, sofort. */
 export function reset(el) { el.style.transition = ''; el.style.translate = ''; el.style.removeProperty('--drag'); }
@@ -21,7 +22,7 @@ export function reset(el) { el.style.transition = ''; el.style.translate = ''; e
 export function slideOut(el, dir = 'down') {
   if (calm()) return Promise.resolve();
   el.style.transition = 'translate .22s ease-out';
-  place(el, dir, dir === 'down' ? innerHeight : innerWidth);
+  place(el, dir, dir === 'right' ? innerWidth : innerHeight);
   return new Promise((r) => { setTimeout(r, 220); });
 }
 /** Nach dem Zurückwischen: Die vorige Ansicht kommt von links herein. */
@@ -34,11 +35,11 @@ export function settle(el) {
 
 /**
  * @param {HTMLElement} root  hier wird gewischt
- * @param {{ down?: () => void, right?: () => void, moving?: () => HTMLElement, ready?: () => boolean, edge?: boolean }} o
- *   down/right: läuft, wenn weit oder schnell genug gewischt wurde, und kümmert sich um slideOut() oder settle().
+ * @param {{ down?: () => void, right?: () => void, up?: () => void, moving?: () => HTMLElement, ready?: () => boolean, edge?: boolean }} o
+ *   down/right/up: läuft, wenn weit oder schnell genug gewischt wurde, und kümmert sich um slideOut() oder settle().
  *   edge: auch am linken Rand selbst zuständig sein (in Fenstern, sonst blättert iOS die Seite dahinter um)
  */
-export function swipe(root, { down, right, moving = () => root, ready = () => true, edge = false }) {
+export function swipe(root, { down, right, up, moving = () => root, ready = () => true, edge = false }) {
   let s = null;
   root.addEventListener('touchstart', (e) => {
     s = null;
@@ -47,7 +48,7 @@ export function swipe(root, { down, right, moving = () => root, ready = () => tr
     if (target === document.activeElement && target.matches('input, textarea')) return; // Text markieren
     const inEdge = touch.clientX < EDGE;
     if (inEdge && !edge) return;
-    s = { target, inEdge, x: touch.clientX, y: touch.clientY, dir: '', distance: 0, speed: 0, at: e.timeStamp, down: down && atTop(target, root), right: right && !scrollsSideways(target, root) };
+    s = { target, inEdge, x: touch.clientX, y: touch.clientY, dir: '', distance: 0, speed: 0, at: e.timeStamp, down: down && atTop(target, root), up: up && atBottom(target, root), right: right && !scrollsSideways(target, root) };
     if (inEdge) e.preventDefault();
   }, { passive: !edge });
   root.addEventListener('touchmove', (e) => {
@@ -56,12 +57,13 @@ export function swipe(root, { down, right, moving = () => root, ready = () => tr
     if (!s.dir) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < START) return;
       if (s.down && dy > Math.abs(dx)) s.dir = 'down';
+      else if (s.up && -dy > Math.abs(dx)) s.dir = 'up';
       else if (s.right && dx > Math.abs(dy) * 1.5) s.dir = 'right';
       if (!s.dir || e.touches.length > 1 || !e.cancelable) { s = null; return; }
       moving().style.transition = 'none';
     }
     e.preventDefault();
-    const distance = Math.max(0, s.dir === 'down' ? dy : dx);
+    const distance = Math.max(0, { down: dy, up: -dy, right: dx }[s.dir]);
     s.speed = (distance - s.distance) / Math.max(1, e.timeStamp - s.at);
     s.distance = distance; s.at = e.timeStamp;
     place(moving(), s.dir, distance);
@@ -70,10 +72,10 @@ export function swipe(root, { down, right, moving = () => root, ready = () => tr
     const done = s; s = null;
     if (!done) return;
     if (!done.dir) { if (done.inEdge && e.type === 'touchend') { done.target.focus?.(); done.target.click(); } return; } // nur getippt
-    const size = done.dir === 'down' ? moving().offsetHeight : moving().offsetWidth;
+    const far = done.dir === 'right' ? moving().offsetWidth * 0.33 : moving().offsetHeight * (done.dir === 'up' ? 0.18 : 0.33);
     const still = e.timeStamp - done.at > 120; // Finger blieb stehen: kein Schwung
-    const enough = e.type === 'touchend' && (done.distance > size * 0.33 || (!still && done.speed > 0.45 && done.distance > 30));
-    if (!enough) settle(moving()); else if (done.dir === 'down') down(); else right();
+    const enough = e.type === 'touchend' && (done.distance > far || (!still && done.speed > 0.45 && done.distance > 30));
+    if (enough) ({ down, right, up })[done.dir](); else settle(moving());
   };
   root.addEventListener('touchend', end);
   root.addEventListener('touchcancel', end);

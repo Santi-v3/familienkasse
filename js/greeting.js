@@ -9,7 +9,6 @@ import { reset, slideOut, swipe } from './swipe.js';
 const NAME = 'fk-name';
 const AWAY = 30 * 60000; // so lange muss die App im Hintergrund gewesen sein, um neu zu begrüßen
 const box = $('#hello');
-const card = $('.hello-card', box);
 const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
 /** Name für die nächste Begrüßung merken: Beim Öffnen sind die Daten noch nicht geladen. */
 export const rememberName = (name) => { if (name && store.get(NAME) !== name) store.set(NAME, name); };
@@ -70,24 +69,28 @@ async function unlock() {
   await ready;
 }
 let story = null;
-function close() {
+let leaving = false;
+/** In die App: Die Begrüßung gleitet nach oben weg wie ein Sperrbildschirm. */
+async function close() {
+  if (leaving) return;
+  leaving = true;
   story?.stop();
-  if (box.classList.contains('bye')) return;
-  box.classList.add('bye');
-  setTimeout(() => { box.hidden = true; reset(card); }, 350);
+  await slideOut(box, 'up');
+  box.hidden = true; reset(box);
+  leaving = false;
 }
-swipe(card, { down: () => { slideOut(card); close(); }, edge: true });
+swipe(box, { up: close, ready: () => !leaving && box.classList.contains('say'), edge: true });
 box.addEventListener('click', async (e) => {
   const cat = e.target.closest('.hello-cat');
   const saying = box.classList.contains('say');
-  const looking = e.target.closest('.story') && !e.target.closest('[data-act], a'); // im Rückblick blättern
-  if (saying && !cat && !looking) close();
+  const onward = e.target.closest('.hello-go, [data-act], a') || !box.classList.contains('card'); // sonst blättert man nur im Rückblick
+  if (saying && !cat && onward) close();
   if (heard && !cat) return;
   await unlock();
   if (saying) meowOnce(); else tapped();
 });
 
-/** @param {(final: boolean) => ({ html: string, news: boolean, story: object } | null)} content  liefert den Inhalt, sobald die Daten da sind */
+/** @param {(final: boolean) => ({ html: string, story: object } | null)} content  liefert den Inhalt, sobald die Daten da sind */
 async function perform(content) {
   const name = store.get(NAME);
   const text = name ? `Willkommen, ${name}!` : 'Willkommen!';
@@ -120,9 +123,7 @@ async function perform(content) {
   $('.hello-news', box).innerHTML = news.html;
   box.classList.add('card');
   await wait(350);
-  if (box.classList.contains('bye')) return;
-  story = playStory($('.hello-news', box), news.story);
-  if (await story.done && !news.news) close(); // Nichts Neues und nichts angetippt: von selbst weiter
+  if (!leaving && !box.hidden) story = playStory($('.hello-news', box), news.story);
 }
 
 export function greet(content) {

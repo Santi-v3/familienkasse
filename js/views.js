@@ -92,7 +92,7 @@ function storyData(rows) {
 /**
  * Inhalt der Begrüßung: was andere eingetragen haben, seit man weg war, der Rückblick und der eigene Stand.
  * @param {{ at: string, seen: object } | null} note  Merkzettel vom letzten Besuch
- * @returns {{ html: string, news: boolean, story: object }}
+ * @returns {{ html: string, story: object }}
  */
 export function welcomeCard(note) {
   const m = me();
@@ -102,7 +102,7 @@ export function welcomeCard(note) {
   const summary = [added.length ? `${added.length} ${added.length === 1 ? 'neuer Eintrag' : 'neue Einträge'}` : '', changed.length ? `${changed.length} geändert` : '', removed ? `${removed} gelöscht` : ''].filter(Boolean).join(', ');
   const story = storyData([...added, ...changed]);
   return {
-    news: Boolean(summary), story,
+    story,
     html: `<p class="hello-since">${summary ? `Seit ${since}: ${summary}` : note ? `Seit ${since} ist nichts Neues passiert.` : 'So sieht es gerade aus:'}</p>
       ${storyHtml(story)}
       ${m ? `<div class="list"><div class="cell"><span class="cell-main"><span class="cell-title wrap">${net > 0 ? 'Du bekommst noch' : net < 0 ? 'Du schuldest noch' : 'Dein Stand'}</span></span><span class="cell-value ${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}">${net ? eur(Math.abs(net)) : 'ausgeglichen'}</span></div></div>` : ''}`,
