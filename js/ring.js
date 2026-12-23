@@ -8,6 +8,11 @@ export function slices(list, key, value = (e) => e.amount) {
   for (const e of list) map.set(key(e), (map.get(key(e)) || 0) + value(e));
   return [...map].map(([id, v]) => ({ id, value: v })).filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
 }
+/** Was von einem Eintrag auf diese Personen zusammen entfällt, in Cent. */
+export const shareOf = (e, people) => people.reduce((s, id) => s + (e.shares?.[id] || 0), 0);
+/** Anteile je Person, größte zuerst. Zusammen genau so viel wie `shareOf` über alle Einträge. */
+export const shareSlices = (list, people) => people.map((id) => ({ id, value: list.reduce((s, e) => s + (e.shares?.[id] || 0), 0) }))
+  .filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
 /** Höchstens `max` Teile; die kleinsten und `rest` selbst kommen hinten zu `rest` zusammen. */
 export function fold(parts, max, rest) {
   const named = parts.filter((p) => p.id !== rest);

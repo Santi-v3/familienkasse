@@ -10,7 +10,7 @@ import { store as local, uid as newUid } from './util.js';
 import { createStore, isOffline, withTimeout } from './store.js';
 import { parseReceipt } from './receipt.js';
 import {
-  run, friendly, hideGate, loginFlow, newPasswordFlow, nameFlow, inviteFlow, groupFlow, claimFlow, installFlow, retryScreen, setupScreen, inviteLink, readInvite,
+  run, friendly, hideGate, loginFlow, newPasswordFlow, nameFlow, inviteFlow, claimFlow, installFlow, retryScreen, setupScreen, inviteLink, readInvite,
 } from './gate.js';
 
 const CONFIG = window.FK_CONFIG || {};
@@ -40,6 +40,15 @@ function remoteFor(householdId) {
   };
 }
 
+/**
+ * Ohne Gruppe besteht der Datenbestand nur aus dem eigenen Profil. So laufen Profil und
+ * Einstellungen genauso wie in einer Gruppe; Einträge gibt es keine.
+ */
+const soloRemote = (user, profile) => ({
+  fetchAll: async () => [['members', 'ich', { ...profile(), userId: user.id, order: 0, archived: false }]],
+  write: async () => { throw new Error('keine Gruppe'); }, create: async () => {}, remove: async () => {},
+});
+
 /** Zwischenspeicher im Browser, getrennt nach Person und Gruppe. */
 const CACHE = 'fk-daten';
 function cacheFor(key) {
@@ -47,6 +56,7 @@ function cacheFor(key) {
   return {
     async read() { const r = await (await caches.open(CACHE)).match(url); return r ? r.json() : null; },
     async write(value) { await (await caches.open(CACHE)).put(url, new Response(JSON.stringify(value))); },
+    async clear() { try { await (await caches.open(CACHE)).delete(url); } catch { /* nicht verfügbar */ } },
   };
 }
 const clearCache = async () => { try { await caches.delete(CACHE); } catch { /* nicht verfügbar */ } };
@@ -67,9 +77,10 @@ function connect(store, householdId) {
 }
 
 /* =========================================================================
-   Fotos: privater Speicher je Gruppe, Anzeige über zeitlich begrenzte Links
+   Fotos: privater Speicher, je Gruppe ein Ordner und je Konto einer fürs Profilfoto.
+   Anzeige über zeitlich begrenzte Links
    ========================================================================= */
-function createPhotoStore(householdId) {
+function createPhotoStore(folder, own) {
   const bucket = () => sb.storage.from('photos');
   const links = new Map();
   const wanted = new Set();
@@ -93,14 +104,26 @@ function createPhotoStore(householdId) {
   }
   new MutationObserver(fill).observe(document.body, { childList: true, subtree: true });
   return {
-    async upload(blob) {
+    /** @param {boolean} [profile]  Profilfoto: gehört zum Konto und bleibt, wenn die Gruppe gelöscht wird */
+    async upload(blob, profile) {
       const ext = blob.type === 'image/png' ? 'png' : blob.type === 'image/webp' ? 'webp' : 'jpg';
-      const path = `${householdId}/${newUid()}.${ext}`;
+      const path = `${profile ? own : folder}/${newUid()}.${ext}`;
       const { error } = await bucket().upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: false, cacheControl: '31536000' });
       if (error) throw error;
       return { id: path };
     },
     async delete(id) { const { error } = await bucket().remove([id]); if (error) throw error; },
+    /** Alle Belege einer Gruppe löschen, bevor die Gruppe selbst gelöscht wird. */
+    async clear(group, keep) {
+      for (let offset = 0; ;) {
+        const { data, error } = await bucket().list(group, { limit: 100, offset });
+        if (error) throw error;
+        const paths = (data || []).map((f) => `${group}/${f.name}`).filter((p) => !keep.includes(p));
+        if (paths.length) { const r = await bucket().remove(paths); if (r.error) throw r.error; }
+        if ((data || []).length < 100) return;
+        offset += data.length - paths.length;
+      }
+    },
   };
 }
 
@@ -159,24 +182,24 @@ async function restart() {
 }
 
 const INVITE = 'fk-einladung';
+const NOTICE = 'fk-hinweis'; // Meldung, die nach dem Neuladen erscheint
 const loadHouseholds = () => run(sb.from('households').select('*').order('created_at'));
 
-/** Name des Kontos: aus dem Konto, sonst aus einer bestehenden Gruppe, sonst einmal fragen. */
-async function ownName(user) {
-  if (user.user_metadata?.name) return user.user_metadata.name;
-  const [mine] = await run(sb.from('docs').select('data').eq('col', 'members').eq('data->>userId', user.id).limit(1));
-  const name = mine?.data.name || await nameFlow(sb);
-  user.user_metadata = { ...user.user_metadata, name };
-  return name;
+/** Name, Foto und Farbe gehören zum Konto, nicht zu einer Gruppe. Fehlt der Name, wird einmal danach gefragt. */
+async function loadProfile(user) {
+  const [saved] = await run(sb.from('profiles').select('name,photo,color').eq('user_id', user.id).limit(1));
+  if (saved?.name) return saved;
+  const name = user.user_metadata?.name || await nameFlow(sb);
+  await run(sb.rpc('set_profile', { p_household: null, p_fields: { name } }));
+  return { photo: '', color: '', ...saved, name };
 }
 /** Stellt sicher, dass das Konto in der Gruppe genau eine Person ist (Beitritte von früher). */
-async function linkAccount(user, household) {
+async function linkAccount(user, household, name) {
   const mine = await run(sb.from('docs').select('id').eq('household_id', household.id).eq('col', 'members').eq('data->>userId', user.id).limit(1));
   if (mine.length) return;
-  const p_member = await ownName(user);
   const { people } = await run(sb.rpc('preview_group', { p_code: household.invite_code }));
   const p_claim = people.length ? await claimFlow(household.name, people) : '';
-  await run(sb.rpc('ensure_me', { p_household: household.id, p_member, p_claim }));
+  await run(sb.rpc('ensure_me', { p_household: household.id, p_member: name, p_claim }));
 }
 
 export async function init() {
@@ -216,28 +239,28 @@ export async function init() {
   let user = session?.user;
   let household = null;
   let groups = [];
+  let profile = null;
   let joined = false;
-  if (!user && last && failure && isOffline(failure)) { ({ user, household } = last); groups = last.groups || [household]; } // Funkloch ist kein Grund zum Abmelden
-  while (!household) {
+  let settled = false;
+  /** Ohne Internet mit dem weitermachen, was dieses Gerät zuletzt wusste. */
+  const resume = () => { household = last.household; groups = last.groups || [household].filter(Boolean); profile = last.profile || { name: '', photo: '', color: '' }; settled = true; };
+  if (!user && last && failure && isOffline(failure)) { user = last.user; resume(); } // Funkloch ist kein Grund zum Abmelden
+  while (!settled) {
     const invite = local.get(INVITE) || '';
     user ??= (await loginFlow(sb, Boolean(invite))).user;
     try {
+      profile = await loadProfile(user);
       if (invite) {
-        const result = await inviteFlow(sb, { name: await ownName(user), code: invite });
+        const result = await inviteFlow(sb, { name: profile.name, code: invite });
         local.set(INVITE, '');
         if (result) { local.set('fk-hh', result.id); joined ||= result.joined; }
       }
       groups = await loadHouseholds();
-      if (!groups.length) {
-        const result = await groupFlow(sb, { name: await ownName(user) });
-        if (result.code) local.set(INVITE, result.code); else local.set('fk-hh', result.id);
-        continue;
-      }
-      const found = groups.find((h) => h.id === local.get('fk-hh')) || groups[0];
-      if (last?.linked !== `${user.id}/${found.id}`) await linkAccount(user, found);
-      household = found;
+      const found = groups.find((h) => h.id === local.get('fk-hh')) || groups[0] || null; // ohne Gruppe geht es trotzdem in die App
+      if (found && last?.linked !== `${user.id}/${found.id}`) await linkAccount(user, found, profile.name);
+      household = found; settled = true;
     } catch (e) {
-      if (isOffline(e) && last?.user.id === user.id) { household = last.household; groups = last.groups || [household]; }
+      if (isOffline(e) && last?.user.id === user.id) resume();
       else if (isOffline(e)) await retryScreen('Keine Verbindung', 'Die App erreicht die Datenbank gerade nicht. Prüfe dein Internet und versuche es noch einmal.');
       else if ([401, 403].includes(e.status) || /jwt/i.test(e.message)) { // Anmeldung ungültig, z. B. Konto gelöscht: sauber neu anmelden statt im Kreis
         console.error(e);
@@ -247,10 +270,10 @@ export async function init() {
     }
   }
   if (joined) await installFlow();
-  local.set('fk-hh', household.id);
+  local.set('fk-hh', household?.id || '');
   const remember = (h) => {
-    groups = groups.map((g) => (g.id === h.id ? h : g));
-    local.set('fk-last', JSON.stringify({ user: { id: user.id, email: user.email }, household: h, groups, linked: `${user.id}/${h.id}` }));
+    groups = groups.map((g) => (g.id === h?.id ? h : g));
+    local.set('fk-last', JSON.stringify({ user: { id: user.id, email: user.email }, household: h, groups, profile, linked: h ? `${user.id}/${h.id}` : '' }));
   };
   remember(household);
   hideGate();
@@ -258,19 +281,36 @@ export async function init() {
 
   let freshFn = () => {};
   let errorFn = console.error;
+  const cache = household ? cacheFor(`${user.id}/${household.id}`) : { read: async () => null, write: async () => {}, clear: async () => {} };
   const store = createStore({
-    remote: remoteFor(household.id), cache: cacheFor(`${user.id}/${household.id}`), newId: newUid,
+    remote: household ? remoteFor(household.id) : soloRemote(user, () => profile), cache, newId: newUid,
     onStatus: (t) => statusFn(t), onError: (e) => errorFn(e), onFresh: () => freshFn(),
   });
   await store.start();
-  connect(store, household.id);
+  if (household) connect(store, household.id);
   started = true;
   const leave = async () => { leaving = true; local.set('fk-last', 'null'); await clearCache(); };
   /** Andere Gruppe öffnen: neu starten, so bleiben die Daten der Gruppen sauber getrennt. */
   const open = (id) => { leaving = true; local.set('fk-hh', id); location.reload(); };
+  /** Diese Gruppe gibt es für das Konto nicht mehr: angemeldet bleiben und mit der nächsten Gruppe weitermachen, oder ohne. */
+  const gone = async (notice) => {
+    if (leaving) return;
+    leaving = true;
+    groups = groups.filter((g) => g.id !== household.id);
+    remember(groups[0] || null);
+    await cache.clear();
+    try { sessionStorage.setItem(NOTICE, notice); } catch { /* dann ohne Hinweis */ }
+    open(groups[0]?.id || '');
+  };
+  const assets = createPhotoStore(household?.id, `konto/${user.id}`);
+  /** Belege einer Gruppe löschen. Klappt das nicht, soll die Gruppe trotzdem gelöscht werden können. */
+  const clearPhotos = (id) => assets.clear(id, [profile.photo]).catch((e) => console.error(e));
+  /** Hat außer mir niemand ein Konto in der Gruppe? Dann wird sie beim Verlassen gelöscht. */
+  const alone = async (id) => (await run(sb.from('memberships').select('user_id').eq('household_id', id))).length === 1;
+  let notice = '';
+  try { notice = sessionStorage.getItem(NOTICE) || ''; sessionStorage.removeItem(NOTICE); } catch { /* egal */ }
   return {
-    store, uid: user.id, email: user.email, household, groups,
-    assets: createPhotoStore(household.id),
+    store, uid: user.id, email: user.email, household, groups, assets, notice,
     scan,
     onStatus(fn) { statusFn = fn; store.load(); },
     onFresh(fn) { freshFn = fn; },
@@ -288,16 +328,19 @@ export async function init() {
       return data;
     },
     async readHousehold() {
-      groups = await loadHouseholds();
+      const now = await loadHouseholds();
+      if (leaving) return household;
+      if (!household) { if (now.length) open(now[0].id); return null; } // inzwischen auf einem anderen Gerät beigetreten
+      groups = now;
       const h = groups.find((x) => x.id === household.id);
-      if (!h) { open(''); return household; } // aus der Gruppe entfernt oder Gruppe gelöscht
+      if (!h) { await gone(`„${household.name}“ gibt es für dich nicht mehr: Die Gruppe wurde gelöscht oder du wurdest entfernt.`); return household; }
       remember(h);
       this.groups = groups;
       return h;
     },
     group: {
       open,
-      async create(name) { open(await run(sb.rpc('create_group', { p_name: name, p_member: await ownName(user) }))); },
+      async create(name) { open(await run(sb.rpc('create_group', { p_name: name, p_member: profile.name }))); },
       /** @returns {boolean} false, wenn im Text kein Einladungslink steckt */
       join(text) {
         const code = readInvite(text);
@@ -306,23 +349,34 @@ export async function init() {
       },
       /** @param {string} [userId]  fremdes Konto entfernen; ohne Angabe selbst verlassen */
       async leave(userId) {
+        if (!userId && await alone(household.id)) await clearPhotos(household.id);
         await run(sb.rpc('leave_group', { p_household: household.id, p_user: userId || null }));
-        if (!userId) open('');
+        if (!userId) await gone(`Du hast „${household.name}“ verlassen.`);
       },
-      async delete() { await run(sb.rpc('delete_group', { p_household: household.id })); open(''); },
+      async delete() {
+        await clearPhotos(household.id);
+        await run(sb.rpc('delete_group', { p_household: household.id }));
+        await gone(`„${household.name}“ ist gelöscht.`);
+      },
       renewLink: () => run(sb.rpc('reset_code', { p_household: household.id })),
     },
     inviteLink: (h) => inviteLink(h.invite_code),
-    /** Eigener Name, gilt in allen Gruppen. */
-    async setName(name) {
-      await run(sb.rpc('set_profile', { p_household: null, p_fields: { name } }));
-      await run(sb.auth.updateUser({ data: { name } }));
-      user.user_metadata = { ...user.user_metadata, name };
+    /** Eigenes Profil, gilt in allen Gruppen und auch ganz ohne. @param {{ name?: string, photo?: string, color?: string }} fields */
+    async setProfile(fields) {
+      await run(sb.rpc('set_profile', { p_household: null, p_fields: fields }));
+      profile = { ...profile, ...fields };
+      remember(household);
     },
     async changePassword(password) { const { error } = await sb.auth.updateUser({ password }); if (error) throw new Error(friendly(error)); },
-    async deleteAccount() { const { error } = await sb.rpc('delete_account'); if (error) throw error; await this.signOut(); },
+    async deleteAccount() {
+      for (const g of groups) if (await alone(g.id)) await clearPhotos(g.id);
+      if (profile.photo) await assets.delete(profile.photo).catch(() => {});
+      const { error } = await sb.rpc('delete_account');
+      if (error) throw error;
+      await this.signOut();
+    },
     feedback: {
-      send: (r) => run(sb.from('feedback').insert({ household_id: household.id, kind: r.kind, message: r.message, details: r.details })),
+      send: (r) => run(sb.from('feedback').insert({ household_id: household?.id || null, kind: r.kind, message: r.message, details: r.details })),
       list: () => run(sb.from('feedback').select('id,kind,message,status,answer,created_at').eq('user_id', user.id).neq('kind', 'crash').order('created_at', { ascending: false }).limit(50)),
     },
     /** Zahlen fürs Admin-Dashboard. Ob das Konto sie sehen darf, prüft die Datenbank. */
@@ -338,7 +392,7 @@ export async function init() {
       async publicKey() { return (await callNotify({ action: 'key' })).publicKey; },
       send: (kind, messages) => callNotify({ household_id: household.id, kind, messages, contact: location.origin + location.pathname }),
       async save({ endpoint, keys }, prefs) {
-        const { error } = await sb.rpc('save_push', { p_household: household.id, p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth, p_prefs: prefs });
+        const { error } = await sb.rpc('save_push', { p_household: household?.id || null, p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth, p_prefs: prefs });
         if (error) throw error;
       },
       async remove(endpoint) { const { error } = await sb.from('push_subscriptions').delete().eq('endpoint', endpoint); if (error) throw error; },

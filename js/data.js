@@ -70,7 +70,8 @@ export async function shrinkImage(file, maxSide = 1600, quality = 0.82) {
     return file; // z. B. Format, das der Browser nicht lesen kann
   }
 }
-export async function uploadPhoto(blob) {
-  try { return (await state.backend.assets.upload(blob)).id; } catch (e) { toast(/exceed|quota|large/i.test(e?.message || '') ? 'Speicher für Fotos ist voll oder das Foto ist zu groß.' : 'Foto konnte nicht hochgeladen werden.'); return null; }
+/** @param {boolean} [profile]  Profilfoto des Kontos statt Beleg der Gruppe */
+export async function uploadPhoto(blob, profile) {
+  try { return (await state.backend.assets.upload(blob, profile)).id; } catch (e) { toast(/exceed|quota|large/i.test(e?.message || '') ? 'Speicher für Fotos ist voll oder das Foto ist zu groß.' : 'Foto konnte nicht hochgeladen werden.'); return null; }
 }
 export const deletePhoto = (id) => state.backend.assets.delete(id).catch(() => {});

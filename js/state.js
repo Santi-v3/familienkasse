@@ -14,8 +14,8 @@ export const state = {
   isAdmin: false,         // blendet nur das Dashboard ein; die Zahlen schützt die Datenbank
   household: null,        // die geöffnete Gruppe
   view: 'uebersicht',
-  filter: { q: '', cat: '', person: '', group: '', month: '' },
-  stats: { period: 'month', at: '', person: '', group: '' },
+  filter: { q: '', cat: '', people: [], group: '', month: '' },
+  stats: { period: 'month', at: '', people: [], group: '' }, // people leer: alle
 };
 
 /* ---------- Einstellungen dieses Geräts ---------- */
@@ -36,6 +36,8 @@ export function changed() {
 /* ---------- Mitglieder ---------- */
 export const member = (id) => state.members.find((m) => m.id === id);
 export const memberName = (id) => member(id)?.name || 'Ehemaliges Mitglied';
+/** „Mama und Papa“, „Mama, Papa und Emil“ */
+export const namesOf = (ids) => (ids.length < 2 ? ids.map(memberName).join('') : `${ids.slice(0, -1).map(memberName).join(', ')} und ${memberName(ids[ids.length - 1])}`);
 export function memberColor(id) {
   const c = member(id)?.color;
   if (/^#[0-9a-f]{3,8}$/i.test(c || '')) return c;

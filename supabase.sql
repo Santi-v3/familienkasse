@@ -115,7 +115,7 @@ grant select on public.memberships to service_role;
 create or replace function public.save_push(p_household uuid, p_endpoint text, p_p256dh text, p_auth text, p_prefs jsonb)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  if not public.is_member(p_household) then raise exception 'not a member'; end if;
+  if p_household is not null and not public.is_member(p_household) then raise exception 'not a member'; end if;
   insert into public.push_subscriptions(endpoint, household_id, user_id, p256dh, auth, prefs)
     values (p_endpoint, p_household, auth.uid(), p_p256dh, p_auth, coalesce(p_prefs, '{}'::jsonb))
     on conflict (endpoint) do update set household_id = excluded.household_id, user_id = excluded.user_id,
@@ -140,6 +140,9 @@ create table if not exists public.feedback (
   created_at   timestamptz not null default now(),
   updated_at   timestamptz not null default now()
 );
+alter table public.feedback alter column household_id drop not null; -- melden geht auch ohne Gruppe
+alter table public.feedback drop constraint if exists feedback_household_id_fkey;
+alter table public.feedback add constraint feedback_household_id_fkey foreign key (household_id) references public.households(id) on delete set null;
 create index if not exists feedback_user_idx on public.feedback(user_id, created_at);
 alter table public.feedback enable row level security;
 
@@ -152,7 +155,7 @@ drop policy if exists "feedback_read"   on public.feedback;
 drop policy if exists "feedback_insert" on public.feedback;
 create policy "feedback_read"   on public.feedback for select to authenticated using (user_id = auth.uid());
 create policy "feedback_insert" on public.feedback for insert to authenticated
-  with check (user_id = auth.uid() and public.is_member(household_id) and public.may_report() and status = 'open' and answer = '');
+  with check (user_id = auth.uid() and (household_id is null or public.is_member(household_id)) and public.may_report() and status = 'open' and answer = '');
 revoke all on public.feedback from anon, authenticated;
 grant select on public.feedback to authenticated;
 grant insert (household_id, kind, message, details) on public.feedback to authenticated;
@@ -226,23 +229,77 @@ drop trigger if exists protect_members on public.docs;
 create trigger protect_members before insert or update or delete on public.docs
   for each row execute function public.protect_members();
 
--- Intern: das eigene Konto in einer Gruppe als Person eintragen
+-- Das Profil gehört zum Konto, nicht zur Gruppe: Es bleibt, auch wenn man in keiner Gruppe ist.
+-- In den Gruppen steht nur eine Kopie davon (docs, col = 'members'), damit die anderen es sehen.
+create table if not exists public.profiles (
+  user_id    uuid primary key references auth.users(id) on delete cascade,
+  name       text not null default '' check (char_length(name) <= 40),
+  photo      text not null default '' check (char_length(photo) <= 200),
+  color      text not null default '' check (char_length(color) <= 20),
+  updated_at timestamptz not null default now()
+);
+alter table public.profiles enable row level security;
+drop policy if exists "profile_own" on public.profiles;
+create policy "profile_own" on public.profiles for select to authenticated using (user_id = auth.uid());
+revoke all on public.profiles from anon, authenticated;
+grant select on public.profiles to authenticated;
+
+-- Konten von vorher: Profil aus der zuletzt geänderten Person übernehmen, sonst der Name aus der Registrierung
+insert into public.profiles(user_id, name, photo, color)
+  select u.id, left(coalesce(nullif(d.data->>'name', ''), u.raw_user_meta_data->>'name', ''), 40), coalesce(d.data->>'photo', ''), left(coalesce(d.data->>'color', ''), 20)
+  from auth.users u left join lateral (select data from public.docs where col = 'members' and data->>'userId' = u.id::text order by updated_at desc limit 1) d on true
+  on conflict (user_id) do nothing;
+
+-- Profilfotos liegen unter konto/<Kennung>/. Sehen darf sie, wer mit der Person in einer Gruppe ist.
+create or replace function public.sees_photo(p_path text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.profiles p where p.photo = p_path and p_path <> '' and (p.user_id = auth.uid() or exists (
+    select 1 from public.memberships ich join public.memberships du using (household_id) where ich.user_id = auth.uid() and du.user_id = p.user_id)));
+$$;
+revoke all on function public.sees_photo(text) from public, anon;
+grant execute on function public.sees_photo(text) to authenticated;
+-- Eigene Profilfotos und Reste aus gelöschten Gruppen darf man löschen, Belege einer bestehenden Gruppe nur als Mitglied
+create or replace function public.drops_photo(p_path text, p_owner text)
+returns boolean language sql stable security definer set search_path = public as $$
+  select p_owner = auth.uid()::text and (split_part(p_path, '/', 1) = 'konto' or not exists (select 1 from public.households where id::text = split_part(p_path, '/', 1)));
+$$;
+revoke all on function public.drops_photo(text, text) from public, anon;
+grant execute on function public.drops_photo(text, text) to authenticated;
+
+drop policy if exists "profile_photos_read"   on storage.objects;
+drop policy if exists "profile_photos_insert" on storage.objects;
+drop policy if exists "own_photos_delete"     on storage.objects;
+create policy "profile_photos_read" on storage.objects for select to authenticated
+  using (bucket_id = 'photos' and (owner_id = auth.uid()::text or public.sees_photo(name)));
+create policy "profile_photos_insert" on storage.objects for insert to authenticated
+  with check (bucket_id = 'photos' and (storage.foldername(name))[1] = 'konto' and (storage.foldername(name))[2] = auth.uid()::text);
+create policy "own_photos_delete" on storage.objects for delete to authenticated
+  using (bucket_id = 'photos' and public.drops_photo(name, owner_id));
+
+-- Intern: das eigene Konto in einer Gruppe als Person eintragen, mit Name, Foto und Farbe aus dem Profil
 create or replace function public.link_me(p_household uuid, p_member text, p_claim text)
 returns void language plpgsql security definer set search_path = public as $$
-declare konto text := auth.uid()::text; wer text := left(coalesce(nullif(trim(p_member), ''), 'Ich'), 40); nr int;
+declare konto text := auth.uid()::text; ich public.profiles; nr int;
 begin
   perform 1 from public.households where id = p_household for update; -- gleichzeitige Beitritte nacheinander
   if exists (select 1 from public.docs where household_id = p_household and col = 'members' and data->>'userId' = konto) then return; end if;
+  insert into public.profiles(user_id, name) values (auth.uid(), left(coalesce(trim(p_member), ''), 40)) on conflict (user_id) do nothing;
+  select * into ich from public.profiles where user_id = auth.uid();
+  ich.name := coalesce(nullif(ich.name, ''), left(nullif(trim(p_member), ''), 40), 'Ich');
   if coalesce(p_claim, '') <> '' then
     -- War die Person schon ohne Konto eingetragen, behält sie ihre Einträge
-    update public.docs set data = data || jsonb_build_object('userId', konto, 'name', wer, 'archived', false), updated_at = now()
+    update public.docs set data = data || jsonb_build_object('userId', konto, 'name', ich.name, 'photo', ich.photo, 'archived', false)
+        || case when ich.color <> '' then jsonb_build_object('color', ich.color) else '{}'::jsonb end, updated_at = now()
       where household_id = p_household and col = 'members' and id = p_claim and coalesce(data->>'userId', '') = '';
     if found then return; end if;
   end if;
   select count(*) into nr from public.docs where household_id = p_household and col = 'members';
+  if ich.color = '' then -- noch keine gewählt: die nächste freie, und die bleibt dann auch in anderen Gruppen
+    ich.color := (array['#007aff','#ff2d55','#ff9500','#34c759','#af52de','#5ac8fa','#ffcc00','#a2845e'])[nr % 8 + 1];
+    update public.profiles set color = ich.color where user_id = auth.uid();
+  end if;
   insert into public.docs(household_id, col, id, data) values (p_household, 'members', 'm-' || gen_random_uuid(),
-    jsonb_build_object('name', wer, 'userId', konto, 'order', nr, 'archived', false, 'createdAt', now(),
-      'color', (array['#007aff','#ff2d55','#ff9500','#34c759','#af52de','#5ac8fa','#ffcc00','#a2845e'])[nr % 8 + 1]));
+    jsonb_build_object('name', ich.name, 'photo', ich.photo, 'color', ich.color, 'userId', konto, 'order', nr, 'archived', false, 'createdAt', now()));
 end $$;
 
 create or replace function public.create_group(p_name text, p_member text)
@@ -337,16 +394,24 @@ begin
   return neu;
 end $$;
 
--- Eigenes Profil in einer (oder ohne Angabe in allen) Gruppen ändern
+-- Eigenes Profil ändern, gilt überall. (p_household stammt von früher und wird nicht mehr beachtet.)
 create or replace function public.set_profile(p_household uuid, p_fields jsonb)
 returns void language plpgsql security definer set search_path = public as $$
 declare erlaubt jsonb;
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
-  select coalesce(jsonb_object_agg(key, to_jsonb(left(value #>> '{}', 200))), '{}'::jsonb) into erlaubt
+  select coalesce(jsonb_object_agg(key, to_jsonb(left(trim(value #>> '{}'), case key when 'name' then 40 when 'color' then 20 else 200 end))), '{}'::jsonb) into erlaubt
     from jsonb_each(p_fields) where key in ('name', 'color', 'photo') and jsonb_typeof(value) = 'string';
-  update public.docs set data = data || erlaubt, updated_at = now()
-    where col = 'members' and data->>'userId' = auth.uid()::text and (p_household is null or household_id = p_household);
+  if erlaubt->>'name' = '' then erlaubt := erlaubt - 'name'; end if;
+  -- Nur selbst hochgeladene Fotos, sonst käme man über das Profil an fremde Bilder
+  if coalesce(erlaubt->>'photo', '') <> '' and not exists (
+      select 1 from storage.objects where bucket_id = 'photos' and name = erlaubt->>'photo' and owner_id = auth.uid()::text) then
+    raise exception 'not your photo' using errcode = '42501';
+  end if;
+  insert into public.profiles(user_id) values (auth.uid()) on conflict (user_id) do nothing;
+  update public.profiles set name = coalesce(erlaubt->>'name', name), photo = coalesce(erlaubt->>'photo', photo), color = coalesce(erlaubt->>'color', color), updated_at = now()
+    where user_id = auth.uid();
+  update public.docs set data = data || erlaubt, updated_at = now() where col = 'members' and data->>'userId' = auth.uid()::text;
 end $$;
 
 -- Konto löschen: vorher aus allen Gruppen lösen

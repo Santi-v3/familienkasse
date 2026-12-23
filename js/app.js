@@ -4,7 +4,7 @@ import { state, setPref, onChange, changed, member, memberName, me, hasAccount, 
 import { addMonths } from './series.js';
 import { overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard, myBalance } from './views.js';
 import { reset, slideBack, slideOut, swipe } from './swipe.js';
-import { statsView, statsMonth, statsDrawn } from './stats.js';
+import { statsView, statsMonth, statsDrawn, statsPeople, toggleStatsPerson } from './stats.js';
 import { openEditor, saveEditor, editorDraft, editorIsOpen } from './editor.js';
 import { openExpense, editOpenExpense } from './detail.js';
 import { openTransfer, saveTransfer } from './transfer.js';
@@ -39,7 +39,7 @@ function draw() {
   $$('.tab').forEach((t) => { const on = t.dataset.view === state.view; t.classList.toggle('on', on); if (on) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
   $$('.view').forEach((s) => s.classList.toggle('on', s.id === `v-${state.view}`));
   $('#navTitle').textContent = v.title;
-  $('#navAdd').hidden = !v.add || !state.members.length;
+  $('#navAdd').hidden = !v.add || !state.household || !state.members.length;
   const root = $(`#v-${state.view}`);
   if (state.view === 'eintraege') entriesView(root);
   else root.innerHTML = v.render();
@@ -50,6 +50,7 @@ function draw() {
 onChange(draw);
 onChange(syncRecurring);
 onChange(() => rememberName(me()?.name));
+onChange(checkMembership);
 
 /* Wie viele Schritte man in der App schon gegangen ist: So weit geht Wischen nach rechts zurück */
 let depth = history.state?.depth ?? -1;
@@ -125,15 +126,16 @@ const actions = {
   zoom: (el) => showPhoto(el.src),
 
   einstein: talkToEinstein,
-  'clear-filter': () => { Object.assign(state.filter, { cat: '', person: '', group: '', month: '' }); changed(); },
+  'clear-filter': () => { Object.assign(state.filter, { cat: '', people: [], group: '', month: '' }); changed(); },
   'stats-period': (el) => { state.stats.period = el.dataset.id; changed(); },
+  'stats-person': (el) => { toggleStatsPerson(el.dataset.id); changed(); },
   'stats-by': (el) => { state.stats.by = el.dataset.id; changed(); },
   'stats-step': (el) => { state.stats.at = addMonths(statsMonth(), Number(el.dataset.id)); changed(); },
   'stats-month': (el) => { Object.assign(state.stats, { period: 'month', at: el.dataset.id }); changed(); },
   'stats-year': (el) => { Object.assign(state.stats, { period: 'year', at: `${el.dataset.id}-${statsMonth().slice(5)}` }); changed(); },
   'stats-category': (el) => {
-    const { period, person, group } = state.stats;
-    state.filter = { q: '', cat: el.dataset.id, person, group, month: period === 'month' ? statsMonth() : '' };
+    const { period, group } = state.stats;
+    state.filter = { q: '', cat: el.dataset.id, people: statsPeople(), group, month: period === 'month' ? statsMonth() : '' };
     $('#v-eintraege').dataset.built = '';
     location.hash = 'eintraege';
   },
@@ -184,14 +186,15 @@ document.addEventListener('input', (ev) => {
   if (ev.target.id === 'q') { state.filter.q = ev.target.value; drawEntryList(); }
 });
 const SELECTS = {
-  fCat: ['filter', 'cat'], fPerson: ['filter', 'person'], fMonth: ['filter', 'month'], fGroup: ['filter', 'group'],
-  sPerson: ['stats', 'person'], sGroup: ['stats', 'group'],
+  fCat: ['filter', 'cat'], fMonth: ['filter', 'month'], fGroup: ['filter', 'group'],
+  sGroup: ['stats', 'group'],
 };
 document.addEventListener('change', (ev) => {
   const t = ev.target;
   if (t.dataset.setting) changeSetting(t);
   else if (t.dataset.until) setUntil(t.dataset.col, t.dataset.until, t.value);
   else if (t.id === 'profilePhoto' && t.files[0]) { const f = t.files[0]; t.value = ''; setProfilePhoto(f); }
+  else if (t.id === 'fPerson') { state.filter.people = t.value ? [t.value] : []; changed(); }
   else if (SELECTS[t.id]) { const [part, key] = SELECTS[t.id]; state[part][key] = t.value; changed(); }
   else if (t.id === 'quickScan' && t.files[0]) { const f = t.files[0]; t.value = ''; openEditor(null, { scanFile: f }); }
 });
@@ -237,6 +240,14 @@ async function memberMenu(id) {
 }
 const openAmount = (id) => { const c = currentBalances()[id] || 0; return c ? `Es sind noch ${eur(Math.abs(c))} offen. ` : ''; };
 
+/** Verschwindet die eigene Person, wurde die Gruppe gelöscht oder man wurde entfernt: sofort nachsehen statt leer dazustehen. */
+let checkedAt = 0;
+function checkMembership() {
+  if (!state.household || !state.loaded.has('members') || me() || Date.now() - checkedAt < 5000) return;
+  checkedAt = Date.now();
+  state.backend.readHousehold().catch(() => {}); // offline: beim nächsten Mal
+}
+
 /** Ruft eine Gruppen-Funktion auf; meldet Fehler verständlich. @returns {Promise<any>} false bei Fehler */
 async function inGroup(action, ...args) {
   try { return (await state.backend.group[action](...args)) ?? true; } catch (e) { console.error(e); toast(friendly(e)); return false; }
@@ -265,7 +276,10 @@ async function leaveGroup() {
   if (await confirmBox('Gruppe verlassen?', text, 'Verlassen', true)) await inGroup('leave');
 }
 async function deleteGroup() {
-  if (await confirmBox(`„${state.household.name}“ löschen?`, 'Alle Einträge werden für alle Mitglieder endgültig gelöscht.', 'Löschen', true)) await inGroup('delete');
+  const n = allEntries().length;
+  const others = state.members.filter((m) => hasAccount(m) && m.userId !== state.uid).length;
+  const text = `${n ? `${n === 1 ? 'Der Eintrag wird' : `Alle ${n} Einträge und ihre Fotos werden`} endgültig gelöscht${others ? `, auch für ${others === 1 ? 'das andere Mitglied' : `die ${others} anderen Mitglieder`}` : ''}.` : 'Das lässt sich nicht rückgängig machen.'} Dein Konto und dein Profil bleiben.`;
+  if (await confirmBox(`„${state.household.name}“ löschen?`, text, 'Löschen', true)) await inGroup('delete');
 }
 async function renewLink() {
   if (!(await confirmBox('Einladungslink erneuern?', 'Der bisherige Link gilt dann nicht mehr. Wer schon dabei ist, bleibt dabei.', 'Erneuern'))) return;
@@ -366,9 +380,9 @@ function restoreDraft() {
 
 /* ---------- Start ---------- */
 /* Merkzettel, was man schon kennt: beim Verlassen schreiben, bei der Begrüßung vergleichen */
-const noteKey = () => `fk-gesehen-${state.household.id}`;
+const noteKey = () => `fk-gesehen-${state.household?.id || ''}`;
 const complete = () => Boolean(state.backend) && state.loaded.size === 4;
-function keepNote() { if (complete() && greeted()) store.set(noteKey(), JSON.stringify(remember(allEntries(), new Date(), myBalance() ?? undefined))); }
+function keepNote() { if (complete() && state.household && greeted()) store.set(noteKey(), JSON.stringify(remember(allEntries(), new Date(), myBalance() ?? undefined))); }
 addEventListener('pagehide', keepNote);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepNote(); });
 greet((final) => (complete() && (final || state.backend.store.isFresh()) ? welcomeCard(JSON.parse(store.get(noteKey()) || 'null')) : null));
@@ -388,10 +402,11 @@ async function start() {
       state[col] = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
       state.loaded.add(col);
       changed();
-      if (!restored && state.loaded.has('members') && state.loaded.has('expenses')) { restored = true; restoreDraft(); }
+      if (!restored && state.loaded.has('members') && state.loaded.has('expenses')) { restored = true; if (state.household) restoreDraft(); }
     });
   }
   changed();
+  if (backend.notice) toast(`${backend.notice}${state.household ? ` Du siehst jetzt „${state.household.name}“.` : ''}`);
   refreshPush();
   backend.admin?.check().then((yes) => { state.isAdmin = yes === true; changed(); }, () => {}); // offline: kein Dashboard
 }

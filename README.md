@@ -21,11 +21,11 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 - **Monatsabrechnung:** erklärt jeden Stand: Anfang, ausgelegt, eigener Anteil, Geldbewegungen, Ende. Monat für Monat zum Blättern.
 - **Geldübergabe und Geldeingang:** Geld zurückgeben, oder Geld verrechnen, das bei jemand anderem ankommt (z. B. Kindergeld bei Mama, das dem Kind gehört).
 - **Daueraufträge** mit festem Tag und optionalem Ende. Eine Erhöhung gilt „ab diesem Monat“, frühere Monate bleiben unverändert.
-- **Statistik:** animierter Ring nach Kategorie oder Person und der Verlauf in denselben Farben, für Monat, Jahr oder gesamt, für alle oder eine Person
+- **Statistik:** animierter Ring nach Kategorie oder Person und der Verlauf in denselben Farben, für Monat, Jahr oder gesamt. Personen lassen sich an- und abwählen, z. B. nur Mama und Papa zusammen
 - **Einstein**, der Hauskater und das Maskottchen: miaut beim Öffnen (echte Aufnahme), zeigt, was sich seit dem letzten Besuch geändert hat, klatscht zum Öffnen auf den Finger, der den Knopf hält, jubelt, wenn alle Schulden beglichen sind, und erklärt Stand und Statistik in einfachen Sätzen. Tippt man ihn an, redet er weiter, meist über Würstchen. Die Sätze entstehen nach festen Regeln auf dem Gerät, ohne KI-Dienst. In den Einstellungen abschaltbar.
 - **Mitteilungen** aufs Handy, wenn einen ein neuer Eintrag betrifft, und Erinnerungen an offene Beträge
 - **Gruppen mit Einladungslink:** Link antippen, Konto erstellen, dabei. Jedes Konto ist fest mit genau einer Person der Gruppe verbunden. Man kann in mehreren Gruppen sein, z. B. Familie und WG.
-- **Profil** mit Name, Foto und Farbe, sichtbar für die Gruppe
+- **Profil** mit Name, Foto und Farbe. Es gehört zum Konto, gilt in allen Gruppen und bleibt, auch wenn man eine Gruppe verlässt oder löscht. Ohne Gruppe bleibt man angemeldet und in der App.
 - **Läuft auch im Funkloch:** startet mit den letzten Daten, neue Einträge werden später nachgereicht
 - **Hilfe-Bereich:** Fehler und Wünsche melden, mit Status und Antwort
 - **Fotos, Notizen, Anlässe (z. B. „Urlaub“), Suche, Filter, Export als CSV**
@@ -60,7 +60,7 @@ js/
   greeting.js   Begrüßung: Miauen, Neuigkeiten    story.js      was neu ist, seit man weg war
   talk.js       Einstein antippen: er redet      swipe.js      Wischgesten (schließen, zurück)
   clap.js       Knopf halten: er klatscht ab     cheer.js      alle quitt: er jubelt
-  gate.js       Anmelden, Einladung annehmen, Gruppe anlegen
+  gate.js       Anmelden, Einladung annehmen
   backend.js    Supabase: Start, Gruppen, Daten, Fotos
   money.js      Rechenlogik          \
   series.js     Daueraufträge         |

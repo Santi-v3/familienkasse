@@ -1,4 +1,4 @@
-/* Bildschirme vor der App: anmelden, Konto erstellen, Gruppe beitreten oder anlegen.
+/* Bildschirme vor der App: anmelden, Konto erstellen, Einladung annehmen.
    Jeder Ablauf liefert ein Promise und kehrt erst zurück, wenn der Schritt geschafft ist. */
 import { $, esc, icon, chevron } from './util.js';
 import { isOffline, withTimeout } from './store.js';
@@ -194,36 +194,6 @@ const confirmInvite = (name, groupName) => new Promise((resolve) => {
     <div class="gate-links"><button data-no>Nicht beitreten</button></div>`);
   gate.onclick = (e) => { const b = e.target.closest('[data-yes],[data-no]'); if (b) { gate.onclick = null; resolve(b.dataset.yes != null); } };
 });
-
-/**
- * Erster Schritt ohne Einladung: Link einfügen oder eine Gruppe anlegen.
- * @returns {Promise<{ id?: string, code?: string }>}
- */
-export function groupFlow(sb, { name }) {
-  return new Promise((resolve) => {
-    showGate(`<p class="lead">Hallo ${esc(name)}! Leg eine Gruppe an und lade die anderen ein.</p>
-      <form class="section" data-form="create">
-        <div class="section-head"><h2>Neue Gruppe</h2></div>
-        <div class="list">${field('Name', 'id="gName" value="Familie" maxlength="60" autocomplete="off" required')}</div>
-        <button class="btn primary wide" style="margin-top:12px">Gruppe anlegen</button>
-      </form>
-      <form class="section" data-form="join">
-        <div class="section-head"><h2>Schon eingeladen?</h2></div>
-        <div class="list"><label class="cell"><input class="title-input" id="gLink" autocomplete="off" autocapitalize="off" placeholder="Einladungslink einfügen" aria-label="Einladungslink" required></label></div>
-        <p class="section-foot">Tippe am besten direkt auf den Link, den du bekommen hast. Du kannst ihn auch kopieren und hier einfügen.</p>
-        <button class="btn wide" style="margin-top:12px">Einladung öffnen</button>
-      </form>
-      <p class="gate-msg" role="alert"></p>
-      <div class="gate-links"><button data-out>Abmelden</button></div>`);
-    gate.onclick = (e) => { if (e.target.closest('[data-out]')) sb.auth.signOut({ scope: 'local' }).finally(() => location.reload()); };
-    onSubmit(async (form) => {
-      if (form.dataset.form === 'create') { resolve({ id: await run(sb.rpc('create_group', { p_name: $('#gName', gate).value.trim(), p_member: name })) }); return; }
-      const code = readInvite($('#gLink', gate).value);
-      if (!code) { message('Das ist kein Einladungslink. Er enthält „einladung=“.'); return; }
-      resolve({ code });
-    });
-  });
-}
 
 /** Nach dem ersten Beitritt im Browser: jetzt als App aufs Handy. */
 export const installFlow = () => new Promise((resolve) => {

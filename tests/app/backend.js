@@ -30,6 +30,7 @@ export async function init() {
   const reports = [];
   const store = {
     isFresh: () => true,
+    apply(c, id, d) { maps[c].set(id, d); emit(c); },
     doc(path) {
       const [c, id] = path.split('/');
       const ref = {
@@ -59,7 +60,7 @@ export async function init() {
     scan, onStatus() {}, signOut() { location.href = './'; },
     async updateHousehold(fields) { return Object.assign(household, fields); },
     async readHousehold() { return household; },
-    push: null, setName: nothing, changePassword: nothing, deleteAccount: nothing,
+    push: null, async setProfile() {}, changePassword: nothing, deleteAccount: nothing,
     inviteLink: () => `${location.origin}/#einladung=BEISPIEL`,
     admin: { // Dashboard zeigen: ?admin in die Adresse
       async check() { return /[?&]admin\b/.test(location.search); },

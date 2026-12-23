@@ -1,7 +1,7 @@
 /* Die Tabs Übersicht, Einträge und Gruppe (Statistik: stats.js). */
 import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, dateLabel } from './util.js';
 import {
-  state, prefs, member, memberName, memberColor, activeMembers, me, hasAccount, isOwner, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
+  state, prefs, member, memberName, namesOf, memberColor, activeMembers, me, hasAccount, isOwner, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
 } from './state.js';
 import { monthOf, templates, isRunning } from './series.js';
 import { emptyState } from './ui.js';
@@ -51,7 +51,14 @@ function paymentRow(p) {
 const largeTitle = (t) => `<h1 class="large-title">${t}</h1>`;
 export const loading = (title) => `${largeTitle(title)}<div class="empty"><span class="spin big"></span>Lade Daten …</div>`;
 /** Platzhalter, solange die Daten laden; sonst null. */
-export const placeholder = (title) => (state.loaded.has('members') ? null : loading(title));
+export const placeholder = (title) => (!state.loaded.has('members') ? loading(title) : state.household ? null : noGroup(title));
+/** Angemeldet, aber in keiner Gruppe: Die App bleibt offen und zeigt, wie es weitergeht. */
+const noGroup = (title) => `${largeTitle(title)}
+  ${einstein(`Hallo ${me()?.name || ''}! Du bist gerade in keiner Gruppe. Leg eine an oder öffne den Link, den dir jemand geschickt hat.`)}
+  <div class="section"><div class="list">
+    <button class="cell action" data-act="create-group">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Neue Gruppe anlegen</span></span></button>
+    <button class="cell action" data-act="open-invite">${icon('inbox')}<span class="cell-main"><span class="cell-title">Einladungslink einfügen</span></span></button>
+  </div><p class="section-foot">In einer Gruppe sammelt ihr eure Ausgaben, z. B. als Familie, WG oder Freunde. Dein Konto und dein Profil findest du unter Einstellungen.</p></div>`;
 const inviteCard = () => `<div class="section"><div class="list">
     <button class="cell action" data-act="share-invite">${icon('share')}<span class="cell-main"><span class="cell-title">Andere einladen</span></span></button>
   </div><p class="section-foot">Schick den Link an alle, die mitmachen. Wer ihn antippt, erstellt ein Konto und ist dabei.</p></div>`;
@@ -196,10 +203,10 @@ export function entriesView(root) {
   const months = [...new Set(allEntries().map((x) => monthOf(x.date)))];
   const kind = KINDS.find(([k]) => k === f.cat)?.[1];
   $('#xFilters', root).innerHTML = [
-    f.cat || f.person || f.month || f.group ? `<button class="chip clear" data-act="clear-filter" aria-label="Filter zurücksetzen">${icon('x')}</button>` : '',
+    f.cat || f.people.length || f.month || f.group ? `<button class="chip clear" data-act="clear-filter" aria-label="Filter zurücksetzen">${icon('x')}</button>` : '',
     selectChip('fMonth', f.month ? monthLabel(f.month) : 'Monat', f.month, [['', 'Alle Monate'], ...months.map((k) => [k, monthLabel(k)])]),
     selectChip('fCat', kind || (f.cat ? category(f.cat).name : 'Art'), f.cat, [['', 'Alle Arten'], ...KINDS, ...CATEGORIES.map((c) => [c.id, c.name])]),
-    selectChip('fPerson', f.person ? memberName(f.person) : 'Person', f.person, [['', 'Alle Personen'], ...state.members.map((x) => [x.id, x.name])]),
+    selectChip('fPerson', namesOf(f.people) || 'Person', f.people.join(), [['', 'Alle Personen'], ...(f.people.length > 1 ? [[f.people.join(), namesOf(f.people)]] : []), ...state.members.map((x) => [x.id, x.name])]),
     state.groups.length ? selectChip('fGroup', f.group ? groupName(f.group) : 'Anlass', f.group, [['', 'Alle Anlässe'], ...state.groups.map((g) => [g.id, g.name])]) : '',
   ].join('');
   drawEntryList();
@@ -210,7 +217,7 @@ export function drawEntryList() {
   const q = f.q.trim().toLowerCase();
   const isExp = (x) => x.type === 'expense';
   const matchesKind = (x) => !f.cat || (f.cat === '_exp' ? isExp(x) : f.cat === '_pay' ? !isExp(x) && !isIncome(x) : f.cat === '_inc' ? !isExp(x) && isIncome(x) : isExp(x) && x.cat === f.cat);
-  const matchesPerson = (x) => !f.person || [x.paidBy, x.from, x.to].includes(f.person) || x.shares?.[f.person] > 0;
+  const matchesPerson = (x) => !f.people.length || f.people.some((id) => [x.paidBy, x.from, x.to].includes(id) || x.shares?.[id] > 0);
   const text = (x) => [x.title, x.notes, x.note, isExp(x) ? category(x.cat).name : paymentTitle(x), memberName(x.paidBy || x.from), ...(x.items || []).map((i) => i.name)].join(' ').toLowerCase();
   const rows = allEntries().filter((x) => matchesKind(x) && matchesPerson(x) && (!f.month || monthOf(x.date) === f.month) && (!f.group || x.group === f.group) && (!q || text(x).includes(q)));
   const byMonth = new Map();
@@ -222,14 +229,15 @@ export function drawEntryList() {
       <div class="list">${list.map(entryRow).join('')}</div>
     </div>`;
   }).join('')
-    : `<div class="section"><div class="list">${q || f.cat || f.person || f.month || f.group ? emptyState('search', 'Nichts gefunden', 'Versuch es mit einem anderen Suchwort oder Filter.') : emptyState('doc', 'Noch keine Einträge', 'Tippe oben rechts auf das Plus.')}</div></div>`;
+    : `<div class="section"><div class="list">${q || f.cat || f.people.length || f.month || f.group ? emptyState('search', 'Nichts gefunden', 'Versuch es mit einem anderen Suchwort oder Filter.') : emptyState('doc', 'Noch keine Einträge', 'Tippe oben rechts auf das Plus.')}</div></div>`;
 }
 
 /* ---------- Gruppe ---------- */
 export const navRow = (act, title, value = '', id = '') => `<button class="cell" data-act="${act}" ${id ? `data-id="${esc(id)}"` : ''}><span class="cell-main"><span class="cell-title">${title}</span></span><span class="cell-value">${esc(value)}</span>${chevron()}</button>`;
 const memberNote = (m) => (m.archived ? 'nicht mehr dabei' : !hasAccount(m) ? 'ohne Konto' : m.userId === state.household?.created_by ? 'verwaltet die Gruppe' : '');
 export function groupView() {
-  if (!state.loaded.has('members')) return loading('Gruppe');
+  const wait = placeholder('Gruppe');
+  if (wait) return wait;
   const members = [...state.members].sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || (a.order ?? 0) - (b.order ?? 0));
   const running = [...templates(state.expenses), ...templates(state.payments)].filter((t) => isRunning(t, monthOf(today()))).length;
   return `${largeTitle('Gruppe')}

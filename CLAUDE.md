@@ -7,6 +7,8 @@ Haushaltskasse einer Familie als Web-App (GitHub Pages + Supabase). Kein Build-S
 - Beträge sind ganze Cent. Rechenlogik gehört in die puren Module (`money.js`, `series.js`, `receipt.js`, `store.js`, `einstein.js`, `limits.js`, oberer Teil von `ring.js`) und braucht Tests.
 - Datenformat nur erweitern, nie bestehende Felder umdeuten: In der Datenbank liegen echte Einträge.
 - Konto und Person sind fest verbunden (`members.data.userId`). Das setzen nur die Datenbank-Funktionen, nie die Oberfläche. Beitritt nur über Einladungslink.
+- Profil (Name, Foto, Farbe) gehört zum Konto: Tabelle `profiles`, geändert nur über `set_profile`; in den Gruppen liegt eine Kopie. Profilfotos liegen unter `konto/<Kennung>/`, Belege unter der Gruppe.
+- Ohne Gruppe (`state.household === null`) läuft die App normal weiter und zeigt den Hinweis aus `placeholder()`. Nie zurück zur Anmeldung schicken.
 - „Gruppe“ in der Oberfläche ist `households`; `groups` in den Daten heißt dort „Anlass“.
 - Einstein (Maskottchen, der echte Hauskater) spricht nach festen Regeln in `einstein.js`, ohne KI-Dienst. Bilder und App-Symbole erzeugt `tools/draw-einstein.js`. `media/einstein-klatscht.webp` und `-jubelt.webp` sind von Hand freigestellte Videobilder: nie einfärben oder filtern, nur die Goldkette ist gezeichnet.
 - Alles aus der Datenbank mit `esc()` ins HTML setzen.

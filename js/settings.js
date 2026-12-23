@@ -2,7 +2,7 @@
 import { esc, icon, chevron, MEMBER_COLORS } from './util.js';
 import { state, prefs, setPref, changed, me, memberColor } from './state.js';
 import { openSheet, toast, promptBox, alertBox, confirmBox } from './ui.js';
-import { patch, uploadPhoto, deletePhoto } from './data.js';
+import { errorText, uploadPhoto, deletePhoto } from './data.js';
 import { canPush, pushState, enablePush, disablePush, syncPushPrefs } from './push.js';
 import { device, isInstalled } from './install.js';
 import { VERSION } from './version.js';
@@ -22,15 +22,15 @@ export function settingsView() {
     ${m ? `<div class="section"><div class="list"><button class="cell profile" data-act="profile">${avatar(m.id, 'l')}
         <span class="cell-main"><span class="cell-title">${esc(m.name)}</span><span class="cell-sub">Name, Foto und Farbe</span></span>${chevron()}</button></div></div>` : ''}
     ${pushSection()}
-    ${section('Aufteilen',
+    ${state.household ? `${section('Aufteilen',
     toggle('simplify', 'Schulden zusammenfassen', state.household?.settings?.simplify),
     'Aus: Jeder zahlt direkt an die Person, die für ihn ausgelegt hat. An: Die App verrechnet über mehrere Personen, damit weniger Überweisungen nötig sind. Gilt für die ganze Gruppe.')}
-    ${section('', toggle('suggest', 'Letzte Aufteilung vorschlagen', prefs.suggest), 'Zeigt beim Eintragen einen Knopf mit den Anteilen vom letzten Mal, z. B. „Mama 2, Papa 1“. Gilt nur auf diesem Gerät.')}
+    ${section('', toggle('suggest', 'Letzte Aufteilung vorschlagen', prefs.suggest), 'Zeigt beim Eintragen einen Knopf mit den Anteilen vom letzten Mal, z. B. „Mama 2, Papa 1“. Gilt nur auf diesem Gerät.')}` : ''}
     ${section('Einstein', toggle('einstein', 'Einstein anzeigen', prefs.einstein) + toggle('sound', 'Beim Öffnen miauen', prefs.sound && prefs.einstein, !prefs.einstein),
     'Einstein ist die Hauskatze. Er begrüßt dich und erklärt die Zahlen. Er rechnet nur auf deinem Gerät. Ist das iPhone stumm geschaltet, bleibt auch er still.')}
     ${section('Darstellung', `<div class="cell"><div class="seg grow">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button class="${prefs.theme === v ? 'on' : ''}" aria-pressed="${prefs.theme === v}" data-act="theme" data-id="${v}">${l}</button>`).join('')}</div></div>`,
     'Die Schriftgröße übernimmt die App vom iPhone: Einstellungen → Anzeige & Helligkeit → Textgröße.')}
-    ${section('App und Daten', navRow('install', 'Als App installieren') + navRow('export', 'Als Tabelle exportieren'))}
+    ${section('App und Daten', navRow('install', 'Als App installieren') + (state.household ? navRow('export', 'Als Tabelle exportieren') : ''))}
     ${section('Hilfe', navRow('support', 'Fehler oder Wunsch melden') + toggle('reports', 'Abstürze automatisch melden', prefs.reports), `Nur die technische Fehlermeldung, keine Beträge oder Namen. Version ${VERSION}.`)}
     ${state.isAdmin ? section('Admin', navRow('admin', 'Admin-Dashboard'), 'Auslastung und Kosten rund um die App. Das siehst nur du.') : ''}
     ${section('Konto', `<div class="cell"><span class="cell-main"><span class="cell-title">E-Mail</span></span><span class="cell-value ellipsis">${esc(state.email)}</span></div>
@@ -101,24 +101,30 @@ export function openProfile() {
           ${m.photo ? '<button class="cell destructive" data-act="remove-photo">Foto entfernen</button>' : ''}
         </div></div>
         <div class="section"><div class="section-head"><h2>Farbe</h2></div><div class="list"><div class="cell swatches">${MEMBER_COLORS.map((c, i) => `<button class="${memberColor(m.id) === c ? 'on' : ''}" style="background:${c}" data-act="my-color" data-id="${c}" aria-label="Farbe ${i + 1}">${icon('check')}</button>`).join('')}</div></div>
-        <p class="section-foot">Dein Name gilt in allen deinen Gruppen. Foto und Farbe gelten nur in dieser.</p></div>`;
+        <p class="section-foot">Das ist dein Profil. Es gilt in allen deinen Gruppen und bleibt, auch wenn du eine Gruppe verlässt oder löschst.</p></div>`;
     },
   });
 }
 export async function setProfilePhoto(file) {
   const m = me();
   uploading = true; changed();
-  const id = await uploadPhoto(await cropSquare(file, 400));
+  const id = await uploadPhoto(await cropSquare(file, 400), true);
   uploading = false;
-  if (id && (await patch('members', m.id, { photo: id })) && m.photo) deletePhoto(m.photo);
+  if (id && (await saveProfile({ photo: id })) && m.photo) deletePhoto(m.photo);
   changed();
 }
-export async function removeProfilePhoto() { const m = me(); if (await patch('members', m.id, { photo: '' })) deletePhoto(m.photo); }
-export const setMyColor = (color) => patch('members', me().id, { color });
+/** Das Profil gehört zum Konto. Die Datenbank trägt es in alle Gruppen ein; hier erscheint es sofort. */
+async function saveProfile(fields) {
+  try { await state.backend.setProfile(fields); } catch (e) { toast(errorText(e)); return false; }
+  const { id, ...mine } = me();
+  state.backend.store.apply('members', id, { ...mine, ...fields });
+  return true;
+}
+export async function removeProfilePhoto() { const m = me(); if (await saveProfile({ photo: '' })) deletePhoto(m.photo); }
+export const setMyColor = (color) => saveProfile({ color });
 export async function renameMe() {
   const n = await promptBox('Dein Name', me().name);
-  if (!n || !(await patch('members', me().id, { name: n.slice(0, 40) }))) return;
-  try { await state.backend.setName?.(n.slice(0, 40)); } catch (e) { console.error(e); toast('Der Name ist erst in dieser Gruppe geändert.'); }
+  if (n) await saveProfile({ name: n.slice(0, 40) });
 }
 /** Quadratischer Ausschnitt aus der Mitte. */
 async function cropSquare(file, size) {
