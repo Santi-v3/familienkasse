@@ -66,6 +66,7 @@ export async function init() {
   const household = { id: 'demo', name: 'Familie Beispiel', created_by: 'demo-user', settings: {} };
   const nothing = async () => {};
   const group = Object.fromEntries(['open', 'create', 'join', 'leave', 'delete', 'renewLink', 'restore'].map((k) => [k, nothing]));
+  group.invites = async () => []; group.accept = nothing; group.dropInvite = nothing;
   group.deleted = async () => [{ id: 'alt', name: 'Urlaub Italien', delete_after: new Date(Date.now() + 5.5 * 864e5).toISOString() }];
   const blobs = new Map();
   new MutationObserver(() => {

@@ -66,9 +66,14 @@ export function deletedGroups() {
     ${state.deleted.map((g) => `<button class="cell" data-act="restore-group" data-id="${esc(g.id)}"><span class="cell-main"><span class="cell-title">${esc(g.name)}</span><span class="cell-sub">${left(g.delete_after)}</span></span><span class="cell-value tint">Zurückholen</span></button>`).join('')}
   </div><p class="section-foot">Gelöschte Gruppen lassen sich 7 Tage lang zurückholen. Danach sind sie mit allen Einträgen und Fotos weg.</p></div>`;
 }
+/** Offene Einladungen des Kontos: ein Tipp auf den Knopf genügt. */
+export const openInvites = () => state.invites.map((g) => `<div class="section center"><p class="section-foot center" style="margin-bottom:10px">Du bist eingeladen:</p>
+    <button class="btn primary wide join" data-act="accept-invite" data-id="${esc(g.id)}">${esc(g.name)} beitreten</button>
+    <div class="gate-links"><button data-act="drop-invite" data-id="${esc(g.id)}">Einladung entfernen</button></div></div>`).join('');
 /** Angemeldet, aber in keiner Gruppe: Die App bleibt offen und zeigt, wie es weitergeht. */
 const noGroup = (title) => `${largeTitle(title)}
-  ${einstein(`Hallo ${me()?.name || ''}! Du bist gerade in keiner Gruppe. Leg eine an oder öffne den Link, den dir jemand geschickt hat.`)}
+  ${einstein(`Hallo ${me()?.name || ''}! ${state.invites.length ? 'Du bist eingeladen. Tippe auf den blauen Knopf, dann bist du dabei.' : 'Du bist gerade in keiner Gruppe. Leg eine an oder öffne den Link, den dir jemand geschickt hat.'}`)}
+  ${openInvites()}
   <div class="section"><div class="list">
     <button class="cell action" data-act="create-group">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Neue Gruppe anlegen</span></span></button>
     <button class="cell action" data-act="open-invite">${icon('inbox')}<span class="cell-main"><span class="cell-title">Einladungslink einfügen</span></span></button>

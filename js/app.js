@@ -2,7 +2,7 @@
 import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, uid as newUid, store, MEMBER_COLORS } from './util.js';
 import { state, prefs, setPref, onChange, changed, member, memberName, me, usualShare, hasAccount, isOwner, allEntries, currentBalances, currentTransfers, isIncome, groupName } from './state.js';
 import { addMonths, monthOf } from './series.js';
-import { deletedGroups, overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard, myBalance } from './views.js';
+import { deletedGroups, openInvites, overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard, myBalance } from './views.js';
 import { reset, settle as springBack, slideBack, slideOut, swipe } from './swipe.js';
 import { statsView, statsMonth, statsDrawn, statsPeople, toggleStatsPerson } from './stats.js';
 import { openEditor, saveEditor, editorDraft, editorIsOpen } from './editor.js';
@@ -191,6 +191,8 @@ const actions = {
   'open-group': async (el) => { if (el.dataset.id === state.household.id) closeSheet(); else if (await allSaved('Das wird nachgereicht, sobald du diese Gruppe mit Internet wieder öffnest.', 'Wechseln')) state.backend.group.open(el.dataset.id); },
   'create-group': createGroup,
   'open-invite': openInvite,
+  'accept-invite': acceptInvite,
+  'drop-invite': dropInvite,
   'restore-group': restoreGroup,
   'leave-group': leaveGroup,
   'delete-group': deleteGroup,
@@ -325,12 +327,13 @@ function switchGroup() {
       ${state.backend.groups.map((g) => `<button class="cell" data-act="open-group" data-id="${esc(g.id)}"><span class="cell-main"><span class="cell-title">${esc(g.id === state.household.id ? state.household.name : g.name)}</span></span>${g.id === state.household.id ? `<span class="current">${icon('check')}</span>` : chevron()}</button>`).join('')}
       <button class="cell action" data-act="create-group">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Neue Gruppe</span></span></button>
       <button class="cell action" data-act="open-invite">${icon('inbox')}<span class="cell-main"><span class="cell-title">Einladungslink einfügen</span></span></button>
-    </div><p class="section-foot">Jede Gruppe hat eigene Mitglieder, Einträge und Kontostände, z. B. Familie, WG oder Freunde.</p></div>${deletedGroups()}`,
+    </div><p class="section-foot">Jede Gruppe hat eigene Mitglieder, Einträge und Kontostände, z. B. Familie, WG oder Freunde.</p></div>${openInvites()}${deletedGroups()}`,
   });
-  loadDeleted();
+  loadOffers();
 }
-/** Offline fehlt nur die Liste. */
-function loadDeleted() {
+/** Einladungen und gelöschte Gruppen nachladen. Offline fehlen nur die Listen. */
+function loadOffers() {
+  state.backend.group.invites().then((list) => { state.invites = list; changed(); refreshSheet(); }, () => {});
   state.backend.group.deleted().then((list) => { state.deleted = list; changed(); refreshSheet(); }, () => {});
 }
 async function restoreGroup(el) {
@@ -344,6 +347,16 @@ async function createGroup() {
 async function openInvite() {
   const text = await promptBox('Einladungslink einfügen', '', 'Öffnen', 'https://…', 'Kopiere den Link aus der Nachricht und füge ihn hier ein.');
   if (text && (await inGroup('join', text)) === false) toast('Das ist kein Einladungslink.');
+}
+function acceptInvite(el) {
+  const g = state.invites.find((x) => x.id === el.dataset.id);
+  if (g) { el.disabled = true; state.backend.group.accept(g.code); }
+}
+async function dropInvite(el) {
+  const g = state.invites.find((x) => x.id === el.dataset.id);
+  if (!g || !(await confirmBox('Einladung entfernen?', `Um „${g.name}“ später doch beizutreten, brauchst du den Link noch einmal.`, 'Entfernen', true))) return;
+  if (await inGroup('dropInvite', g.id) === false) return;
+  state.invites = state.invites.filter((x) => x !== g); changed(); refreshSheet();
 }
 async function leaveGroup() {
   const others = state.members.filter((m) => hasAccount(m) && m.userId !== state.uid).length;
@@ -477,7 +490,7 @@ async function start() {
   }
   changed();
   if (backend.notice) toast(`${backend.notice}${state.household ? ` Du siehst jetzt „${state.household.name}“.` : ''}`);
-  if (!state.household) loadDeleted();
+  if (!state.household) loadOffers();
   refreshPush();
   if (canPush() && Notification.permission === 'granted') syncPushPrefs().catch(() => {}); // Gerät dem angemeldeten Konto zuordnen
   backend.admin?.check().then((yes) => { state.isAdmin = yes === true; changed(); }, () => {}); // offline: kein Dashboard
@@ -489,6 +502,7 @@ document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !state.backend) return;
   if (today() !== drawnOn) { drawnOn = today(); changed(); }
   refreshPush();
+  if (!state.household) loadOffers();
   try { const h = await state.backend.readHousehold(); if (h && JSON.stringify(h) !== JSON.stringify(state.household)) { state.household = h; changed(); } } catch { /* offline */ }
 });
 start().then(() => window.fkStarted?.(), (e) => { console.error(e); reportCrash(e); window.fkFailed?.(); });

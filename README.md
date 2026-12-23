@@ -28,7 +28,7 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 - **Begleichen:** den letzten Monat, alles bis heute oder einen freien Zeitraum abrechnen und alle Zahlungen mit einem Tipp eintragen. Wer den Oktober erst im November bezahlt, startet trotzdem bei null in den November. Auf Wunsch erinnert die App an einem festen Tag im Monat.
 - **Übliche Anteile:** Wer z. B. für ein Kind mitzahlt, bekommt in jeder neuen Ausgabe von selbst zwei Anteile.
 - **Mitteilungen** aufs Handy, wenn einen ein neuer Eintrag betrifft, und Erinnerungen an offene Beträge
-- **Gruppen mit Einladungslink:** Link antippen, Konto erstellen, dabei. Jedes Konto ist fest mit genau einer Person der Gruppe verbunden. Man kann in mehreren Gruppen sein, z. B. Familie und WG.
+- **Gruppen mit Einladungslink:** Link antippen, Konto erstellen, dabei. Eine offene Einladung merkt sich das Konto, auch nach einem Neustart. Jedes Konto ist fest mit genau einer Person der Gruppe verbunden. Man kann in mehreren Gruppen sein, z. B. Familie und WG.
 - **Profil** mit Name, Foto und Farbe. Es gehört zum Konto, gilt in allen Gruppen und bleibt, auch wenn man eine Gruppe verlässt oder löscht. Ohne Gruppe bleibt man angemeldet und in der App.
 - **Nichts geht aus Versehen verloren:** Gelöschte Gruppen lassen sich 7 Tage lang zurückholen. Dazu sichert die Datenbank jeden Sonntag, was neu oder geändert ist, und hebt alte Fassungen 90 Tage auf.
 - **Läuft auch im Funkloch:** startet mit den letzten Daten, neue Einträge werden später nachgereicht

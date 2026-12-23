@@ -234,7 +234,7 @@ export async function init() {
   else if (/error_code=otp_expired/.test(location.hash)) await noticeScreen('Link abgelaufen', 'Dieser Link gilt nicht mehr. Bitte lass dir einen neuen schicken.');
   if (/access_token|type=signup|error_code/.test(location.hash)) history.replaceState(null, '', location.pathname);
 
-  // Einladung merken, bis sie angenommen oder abgelehnt ist, auch über Anmeldung und Neuladen hinweg
+  // Einladung merken, auch über Anmeldung und Neuladen hinweg. Sobald das Konto feststeht, merkt sie sich auch die Datenbank.
   if (/einladung=/.test(location.hash)) {
     local.set(INVITE, readInvite(location.hash));
     history.replaceState(null, '', location.pathname);
@@ -250,12 +250,12 @@ export async function init() {
   const resume = () => { household = last.household; groups = last.groups || [household].filter(Boolean); profile = last.profile || { name: '', photo: '', color: '' }; settled = true; };
   if (!user && last && failure && isOffline(failure)) { user = last.user; resume(); } // Funkloch ist kein Grund zum Abmelden
   while (!settled) {
-    const invite = local.get(INVITE) || '';
+    const invite = local.get(INVITE) || ''; // beginnt mit +, wenn schon zugesagt
     user ??= (await loginFlow(sb, Boolean(invite))).user;
     try {
       profile = await loadProfile(user);
       if (invite) {
-        const result = await inviteFlow(sb, { name: profile.name, code: invite });
+        const result = await inviteFlow(sb, { name: profile.name, code: invite.replace('+', ''), sure: invite.startsWith('+') });
         local.set(INVITE, '');
         if (result) { local.set('fk-hh', result.id); joined ||= result.joined; }
       }
@@ -347,6 +347,10 @@ export async function init() {
         if (code) { local.set(INVITE, code); location.reload(); }
         return Boolean(code);
       },
+      /** Einladungen, die das Konto noch nicht angenommen hat. @returns {Promise<{ id: string, name: string, code: string }[]>} */
+      invites: () => run(sb.rpc('my_invites')),
+      accept(code) { local.set(INVITE, `+${code}`); location.reload(); },
+      dropInvite: (id) => run(sb.rpc('drop_invite', { p_household: id })),
       /** @param {string} [userId]  fremdes Konto entfernen; ohne Angabe selbst verlassen */
       async leave(userId) {
         await run(sb.rpc('leave_group', { p_household: household.id, p_user: userId || null }));

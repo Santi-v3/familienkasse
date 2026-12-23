@@ -5,6 +5,7 @@ import { openIn } from './settle.js';
 import { peopleIn } from './series.js';
 
 export const state = {
+  invites: [], // Einladungen in andere Gruppen, noch nicht angenommen
   deleted: [], // zuletzt gelöschte Gruppen, die sich noch zurückholen lassen
   members: [],
   groups: [],             // Anlässe wie „Urlaub 2027“ (heißen in der Datenbank groups)

@@ -184,10 +184,11 @@ export const inviteLink = (code) => `${location.origin}${location.pathname}#einl
 export const readInvite = (text) => /einladung=([a-z0-9]{8,64})/i.exec(text || '')?.[1] || (/^\s*[a-z0-9]{8,64}\s*$/i.test(text || '') ? text.trim() : '');
 
 /**
- * Einladung annehmen: Gruppe zeigen, bestätigen, beitreten.
- * @returns {Promise<{ id: string, joined: boolean }|null>}  null, wenn abgelehnt oder ungültig
+ * Einladung annehmen: Gruppe zeigen, bestätigen, beitreten. Wer später entscheidet, findet sie auf der Übersicht wieder.
+ * `sure`: schon bestätigt, nicht noch einmal fragen.
+ * @returns {Promise<{ id: string, joined: boolean }|null>}  null, wenn verschoben oder ungültig
  */
-export async function inviteFlow(sb, { name, code }) {
+export async function inviteFlow(sb, { name, code, sure = false }) {
   for (;;) {
     let group;
     try { group = await run(sb.rpc('preview_group', { p_code: code })); } catch (e) {
@@ -196,7 +197,7 @@ export async function inviteFlow(sb, { name, code }) {
       continue;
     }
     if (group.joined) return { id: group.id, joined: false };
-    if (!(await confirmInvite(name, group.name))) return null;
+    if (!sure && !(await confirmInvite(name, group.name))) return null;
     const p_claim = group.people.length ? await claimFlow(group.name, group.people) : '';
     try { return { id: await run(sb.rpc('join_group', { p_code: code, p_member: name, p_claim })), joined: true }; } catch (e) {
       await retryScreen('Beitreten hat nicht geklappt', friendly(e));
@@ -208,8 +209,8 @@ const confirmInvite = (name, groupName) => new Promise((resolve) => {
     <div class="section center"><h2 class="invite-name">${esc(groupName)}</h2>
       <p class="section-foot center">Alle in der Gruppe sehen deinen Namen und die gemeinsamen Einträge.</p>
       <button class="btn primary wide" data-yes style="margin-top:16px">Beitreten</button></div>
-    <div class="gate-links"><button data-no>Nicht beitreten</button></div>`);
-  gate.onclick = (e) => { const b = e.target.closest('[data-yes],[data-no]'); if (b) { gate.onclick = null; resolve(b.dataset.yes != null); } };
+    <div class="gate-links"><button data-no>Später entscheiden</button></div>`);
+  gate.onclick = (e) => { const b = e.target.closest('[data-yes],[data-no]'); if (b) { gate.onclick = null; b.disabled = true; b.textContent = 'Einen Moment …'; resolve(b.dataset.yes != null); } };
 });
 
 /** Nach dem ersten Beitritt im Browser: jetzt als App aufs Handy. */

@@ -326,13 +326,40 @@ returns uuid language sql stable security definer set search_path = public as $$
   select id from public.households where invite_code = upper(regexp_replace(coalesce(p_code, ''), '\s', '', 'g')) and delete_after is null;
 $$;
 
--- Vor dem Beitritt: Name der Gruppe und Personen, die noch kein Konto haben
+-- Offene Einladungen gehören zum Konto, nicht zum Browser. So bleiben sie auch nach einem Neustart und in der frisch
+-- installierten App erhalten. Mit einem neuen Einladungslink gelten sie nicht mehr. Zugriff nur über die Funktionen.
+create table if not exists public.invites (
+  user_id      uuid not null references auth.users(id) on delete cascade,
+  household_id uuid not null references public.households(id) on delete cascade,
+  code         text not null,
+  created_at   timestamptz not null default now(),
+  primary key (user_id, household_id)
+);
+create index if not exists invites_household_idx on public.invites(household_id);
+alter table public.invites enable row level security;
+revoke all on public.invites from anon, authenticated;
+
+create or replace function public.my_invites()
+returns table (id uuid, name text, code text) language sql stable security definer set search_path = public as $$
+  select g.id, g.name, i.code from public.invites i join public.households g on g.id = i.household_id and g.invite_code = i.code and g.delete_after is null
+  where i.user_id = auth.uid() and not public.is_member(g.id) order by i.created_at desc;
+$$;
+create or replace function public.drop_invite(p_household uuid)
+returns void language sql security definer set search_path = public as $$
+  delete from public.invites where user_id = auth.uid() and household_id = p_household;
+$$;
+
+-- Vor dem Beitritt: Name der Gruppe und Personen, die noch kein Konto haben. Merkt sich die Einladung.
 create or replace function public.preview_group(p_code text)
-returns jsonb language plpgsql stable security definer set search_path = public as $$
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
 declare h uuid := public.group_by_code(p_code);
 begin
   if auth.uid() is null then raise exception 'not signed in'; end if;
   if h is null then raise exception 'invalid invite code'; end if;
+  if not public.is_member(h) then
+    insert into public.invites(user_id, household_id, code) select auth.uid(), h, invite_code from public.households where id = h
+      on conflict (user_id, household_id) do update set code = excluded.code, created_at = now();
+  end if;
   return jsonb_build_object('id', h, 'name', (select name from public.households where id = h), 'joined', public.is_member(h),
     'people', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'name', data->>'name') order by data->>'name')
       from public.docs where household_id = h and col = 'members' and coalesce(data->>'userId', '') = ''), '[]'::jsonb));
@@ -346,6 +373,7 @@ begin
   if h is null then raise exception 'invalid invite code'; end if;
   insert into public.memberships(household_id, user_id) values (h, auth.uid()) on conflict do nothing;
   perform public.link_me(h, p_member, p_claim);
+  delete from public.invites where user_id = auth.uid() and household_id = h;
   return h;
 end $$;
 
@@ -469,7 +497,7 @@ do $$ declare f text; begin
   foreach f in array array['link_me(uuid,text,text)', 'unlink_user(uuid,uuid)', 'group_by_code(text)', 'protect_members()'] loop
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated';
   end loop;
-  foreach f in array array['create_group(text,text)', 'preview_group(text)', 'join_group(text,text,text)', 'ensure_me(uuid,text,text)', 'leave_group(uuid,uuid)',
+  foreach f in array array['create_group(text,text)', 'preview_group(text)', 'my_invites()', 'drop_invite(uuid)', 'join_group(text,text,text)', 'ensure_me(uuid,text,text)', 'leave_group(uuid,uuid)',
       'delete_group(uuid)', 'deleted_groups()', 'restore_group(uuid)', 'reset_code(uuid)', 'set_profile(uuid,jsonb)', 'delete_account()'] loop
     execute 'revoke all on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated';
