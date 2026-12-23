@@ -2,9 +2,9 @@
 import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, uid as newUid, store, MEMBER_COLORS } from './util.js';
 import { state, setPref, onChange, changed, member, memberName, me, hasAccount, isOwner, allEntries, currentBalances, isIncome, groupName } from './state.js';
 import { addMonths } from './series.js';
-import { overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard } from './views.js';
+import { overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard, myBalance } from './views.js';
 import { reset, slideBack, slideOut, swipe } from './swipe.js';
-import { statsView, statsMonth } from './stats.js';
+import { statsView, statsMonth, statsDrawn } from './stats.js';
 import { openEditor, saveEditor, editorDraft, editorIsOpen } from './editor.js';
 import { openExpense, editOpenExpense } from './detail.js';
 import { openTransfer, saveTransfer } from './transfer.js';
@@ -32,6 +32,7 @@ const VIEWS = {
 };
 
 /* ---------- Zeichnen ---------- */
+let drawn = ''; // Ansicht, die beim letzten Mal gezeichnet wurde
 function draw() {
   const v = VIEWS[state.view];
   $$('.tab').forEach((t) => { const on = t.dataset.view === state.view; t.classList.toggle('on', on); if (on) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
@@ -41,6 +42,8 @@ function draw() {
   const root = $(`#v-${state.view}`);
   if (state.view === 'eintraege') entriesView(root);
   else root.innerHTML = v.render();
+  if (state.view === 'statistik') statsDrawn(root, drawn !== 'statistik');
+  drawn = state.loaded.has('members') ? state.view : '';
   refreshSheet();
 }
 onChange(draw);
@@ -123,6 +126,7 @@ const actions = {
   einstein: talkToEinstein,
   'clear-filter': () => { Object.assign(state.filter, { cat: '', person: '', group: '', month: '' }); changed(); },
   'stats-period': (el) => { state.stats.period = el.dataset.id; changed(); },
+  'stats-by': (el) => { state.stats.by = el.dataset.id; changed(); },
   'stats-step': (el) => { state.stats.at = addMonths(statsMonth(), Number(el.dataset.id)); changed(); },
   'stats-month': (el) => { Object.assign(state.stats, { period: 'month', at: el.dataset.id }); changed(); },
   'stats-year': (el) => { Object.assign(state.stats, { period: 'year', at: `${el.dataset.id}-${statsMonth().slice(5)}` }); changed(); },
@@ -373,7 +377,7 @@ function restoreDraft() {
 /* Merkzettel, was man schon kennt: beim Verlassen schreiben, bei der Begrüßung vergleichen */
 const noteKey = () => `fk-gesehen-${state.household.id}`;
 const complete = () => Boolean(state.backend) && state.loaded.size === 4;
-function keepNote() { if (complete() && greeted()) store.set(noteKey(), JSON.stringify(remember(allEntries(), new Date()))); }
+function keepNote() { if (complete() && greeted()) store.set(noteKey(), JSON.stringify(remember(allEntries(), new Date(), myBalance() ?? undefined))); }
 addEventListener('pagehide', keepNote);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepNote(); });
 greet((final) => (complete() && (final || state.backend.store.isFresh()) ? welcomeCard(JSON.parse(store.get(noteKey()) || 'null')) : null));

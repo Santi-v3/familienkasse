@@ -1,11 +1,12 @@
 /* Die Tabs Übersicht, Einträge und Gruppe (Statistik: stats.js). */
-import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, MONTHS_SHORT, dateLabel } from './util.js';
+import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, dateLabel } from './util.js';
 import {
   state, prefs, member, memberName, memberColor, activeMembers, me, hasAccount, isOwner, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
 } from './state.js';
 import { monthOf, templates, isRunning } from './series.js';
 import { emptyState } from './ui.js';
-import { course, slices, storyHtml } from './story.js';
+import { fold, slices } from './ring.js';
+import { storyHtml } from './story.js';
 import { tellFacts, tellOverview, tellStats, findNews, when } from './einstein.js';
 import { talk } from './talk.js';
 
@@ -74,40 +75,44 @@ function overviewWords(transfers, m) {
   });
 }
 
-/** Daten für den animierten Rückblick: laufender Monat, am Monatsanfang ohne Einträge der letzte. */
-function storyData(rows) {
-  const all = expenses();
-  const now = monthOf(today());
-  const ym = all.map((e) => monthOf(e.date)).filter((k) => k <= now).sort().pop() || now;
-  const list = all.filter((e) => monthOf(e.date) === ym);
-  const person = (p) => ({ ...p, name: p.id ? memberName(p.id) : 'Andere', color: p.id ? memberColor(p.id) : '#8e8e93', badge: p.id ? avatar(p.id, 's') : catIcon('sonstiges') });
-  return {
-    news: rows.slice(0, 2).map(entryRow).join('') + (rows.length > 2 ? `<a class="cell more" href="#eintraege"><span class="cell-main link">und ${rows.length - 2} weitere</span></a>` : ''),
-    title: monthName(ym),
-    who: slices(list, (e) => e.paidBy).map(person),
-    what: slices(list, (e) => category(e.cat).id, 5, 'sonstiges').map((p) => ({ ...p, name: category(p.id).name.split(' & ')[0], color: category(p.id).color, badge: catIcon(p.id) })),
-    months: course(all, ym).map((m) => ({ label: MONTHS_SHORT[Number(m.month.slice(5)) - 1], total: m.total, parts: m.parts.map(person) })),
-  };
-}
+/** Teile für den Ring mit Name, Farbe und Zeichen. */
+export const personPart = (p) => ({ ...p, name: memberName(p.id), color: memberColor(p.id), badge: avatar(p.id, 's') });
+export const categoryPart = (p) => ({ ...p, name: category(p.id).name, color: category(p.id).color, badge: catIcon(p.id) });
+
 /**
- * Inhalt der Begrüßung: was andere eingetragen haben, seit man weg war, der Rückblick und der eigene Stand.
- * @param {{ at: string, seen: object } | null} note  Merkzettel vom letzten Besuch
- * @returns {{ html: string, news: boolean, story: object }}
+ * Inhalt der Begrüßung: nur was andere eingetragen haben, seit man weg war, und was das am eigenen Stand ändert.
+ * @param {{ at: string, seen: object, net?: number } | null} note  Merkzettel vom letzten Besuch
+ * @returns {{ html: string, story: object }}
  */
 export function welcomeCard(note) {
-  const m = me();
-  const { added, changed, removed } = note ? findNews(allEntries(), note, state.uid) : { added: [], changed: [], removed: 0 };
-  const net = m ? currentBalances()[m.id] || 0 : 0;
-  const since = note ? when(new Date(note.at), new Date()) : '';
+  if (!note) return { html: '<p class="hello-since">Schön, dass du da bist.</p>', story: {} }; // erster Besuch auf diesem Gerät
+  const { added, changed, removed } = findNews(allEntries(), note, state.uid);
+  const rows = [...added, ...changed];
   const summary = [added.length ? `${added.length} ${added.length === 1 ? 'neuer Eintrag' : 'neue Einträge'}` : '', changed.length ? `${changed.length} geändert` : '', removed ? `${removed} gelöscht` : ''].filter(Boolean).join(', ');
-  const story = storyData([...added, ...changed]);
-  return {
-    news: Boolean(summary), story,
-    html: `<p class="hello-since">${summary ? `Seit ${since}: ${summary}` : note ? `Seit ${since} ist nichts Neues passiert.` : 'So sieht es gerade aus:'}</p>
-      ${storyHtml(story)}
-      ${m ? `<div class="list"><div class="cell"><span class="cell-main"><span class="cell-title wrap">${net > 0 ? 'Du bekommst noch' : net < 0 ? 'Du schuldest noch' : 'Dein Stand'}</span></span><span class="cell-value ${net > 0 ? 'pos' : net < 0 ? 'neg' : ''}">${net ? eur(Math.abs(net)) : 'ausgeglichen'}</span></div></div>` : ''}`,
+  const since = when(new Date(note.at), new Date());
+  if (!summary) return { html: `<p class="hello-since">Seit ${since} hat sich nichts geändert.</p>`, story: {} };
+
+  const spent = added.filter((x) => x.type === 'expense');
+  const several = spent.length > 1;
+  const shown = several ? 2 : 3;
+  const story = {
+    news: rows.slice(0, shown).map(entryRow).join('') + (rows.length > shown ? `<a class="cell more" href="#eintraege"><span class="cell-main link">und ${rows.length - shown} weitere</span></a>` : ''),
+    who: several ? slices(spent, (e) => e.paidBy).map(personPart) : [],
+    what: several ? fold(slices(spent, (e) => category(e.cat).id), 5, 'sonstiges').map(categoryPart).map((p) => ({ ...p, name: p.name.split(' & ')[0] })) : [],
   };
+  return { story, html: `<p class="hello-since">Seit ${since}: ${summary}</p>${storyHtml(story)}${standing(note.net)}` };
 }
+/** Eigener Stand, wenn er sich seit dem letzten Besuch geändert hat. */
+function standing(before) {
+  const net = myBalance();
+  if (net === null || net === before) return '';
+  const words = (c) => (c > 0 ? 'Du bekommst' : c < 0 ? 'Du schuldest' : 'Du bist');
+  const amount = (c) => (c ? eur(Math.abs(c)) : 'ausgeglichen');
+  const was = before === undefined ? '' : `vorher ${Math.sign(before) === Math.sign(net) || !before ? '' : before > 0 ? 'im Plus: ' : 'im Minus: '}${amount(before)}`;
+  return `<div class="list"><div class="cell"><span class="cell-main"><span class="cell-title">${words(net)}${net ? ' jetzt' : ''}</span></span><span class="cell-amount">${amount(net)}${was ? `<small>${was}</small>` : ''}</span></div></div>`;
+}
+/** Eigener Stand in Cent; null, solange man selbst noch keine Person ist. */
+export const myBalance = () => (me() ? currentBalances()[me().id] || 0 : null);
 
 /* ---------- Übersicht ---------- */
 export function overview() {

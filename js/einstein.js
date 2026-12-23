@@ -160,8 +160,8 @@ export function tellFacts({ expenses, today, memberName, categoryName }) {
 
 /* ---------- Was ist passiert, während man weg war? ---------- */
 const stamp = (x) => x.updatedAt || x.createdAt || '-';
-/** Merkzettel beim Verlassen der App: welche Einträge man in welcher Fassung schon kennt. */
-export const remember = (entries, now) => ({ at: now.toISOString(), seen: Object.fromEntries(entries.map((x) => [x.id, stamp(x)])) });
+/** Merkzettel beim Verlassen der App: welche Einträge man in welcher Fassung schon kennt, und der eigene Stand. */
+export const remember = (entries, now, net) => ({ at: now.toISOString(), net, seen: Object.fromEntries(entries.map((x) => [x.id, stamp(x)])) });
 /**
  * Vergleicht mit dem Merkzettel. Eigene Einträge (auch von einem anderen Gerät) zählen nicht als neu.
  * @returns {{ added: object[], changed: object[], removed: number }}

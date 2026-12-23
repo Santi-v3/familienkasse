@@ -23,8 +23,8 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 - **Monatsabrechnung:** erklärt jeden Stand: Anfang, ausgelegt, eigener Anteil, Geldbewegungen, Ende. Monat für Monat zum Blättern.
 - **Geldübergabe und Geldeingang:** Geld zurückgeben, oder Geld verrechnen, das bei jemand anderem ankommt (z. B. Kindergeld bei Mama, das dem Kind gehört).
 - **Daueraufträge** mit festem Tag und optionalem Ende. Eine Erhöhung gilt „ab diesem Monat“, frühere Monate bleiben unverändert.
-- **Statistik:** nach Monat, Jahr oder gesamt, für alle oder eine Person, nach Kategorie und Anlass
-- **Einstein**, der Hauskater und das Maskottchen: miaut beim Öffnen (echte Aufnahme), zeigt, was seit dem letzten Besuch passiert ist, mit animiertem Rückblick (wer, wofür, Verlauf), und erklärt Stand und Statistik in einfachen Sätzen. Tippt man ihn an, redet er weiter, meist über Würstchen. Die Sätze entstehen nach festen Regeln auf dem Gerät, ohne KI-Dienst. In den Einstellungen abschaltbar.
+- **Statistik:** animierter Ring nach Kategorie oder Person und der Verlauf in denselben Farben, für Monat, Jahr oder gesamt, für alle oder eine Person
+- **Einstein**, der Hauskater und das Maskottchen: miaut beim Öffnen (echte Aufnahme), zeigt, was sich seit dem letzten Besuch geändert hat, und erklärt Stand und Statistik in einfachen Sätzen. Tippt man ihn an, redet er weiter, meist über Würstchen. Die Sätze entstehen nach festen Regeln auf dem Gerät, ohne KI-Dienst. In den Einstellungen abschaltbar.
 - **Mitteilungen** aufs Handy, wenn einen ein neuer Eintrag betrifft, und Erinnerungen an offene Beträge
 - **Gruppen mit Einladungslink:** Link antippen, Konto erstellen, dabei. Jedes Konto ist fest mit genau einer Person der Gruppe verbunden. Man kann in mehreren Gruppen sein, z. B. Familie und WG.
 - **Profil** mit Name, Foto und Farbe, sichtbar für die Gruppe
@@ -59,7 +59,7 @@ js/
   transfer.js   Geldübergabe, Geldeingang         statement.js  Monatsabrechnung
   recurring.js  Daueraufträge in der Oberfläche   push.js       Mitteilungen
   ui.js         iOS-Bausteine: Sheet, Alert, Action Sheet, Toast
-  greeting.js   Begrüßung: Miauen, Neuigkeiten    story.js      animierter Rückblick
+  greeting.js   Begrüßung: Miauen, Neuigkeiten    story.js      was neu ist, seit man weg war
   talk.js       Einstein antippen: er redet      swipe.js      Wischgesten (schließen, zurück)
   gate.js       Anmelden, Einladung annehmen, Gruppe anlegen
   backend.js    Supabase: Start, Gruppen, Daten, Fotos; Demo-Modus
@@ -67,6 +67,7 @@ js/
   series.js     Daueraufträge         |
   receipt.js    Bon-Parser            | pur und
   einstein.js   Sätze von Einstein    | getestet
+  ring.js       Ring: Rechnen + Animation |
   store.js      Cache, Warteschlange /
 supabase.sql    Tabellen, Zugriffsregeln (RLS), Funktionen
 supabase/functions/notify/   Versand der Mitteilungen (Web Push ohne Bibliotheken)

@@ -4,7 +4,7 @@ Haushaltskasse einer Familie als Web-App (GitHub Pages + Supabase). Kein Build-S
 
 ## Regeln
 - Oberfläche und Texte auf Deutsch, einfach und kurz, auch für ältere Menschen. Aussehen wie iOS.
-- Beträge sind ganze Cent. Rechenlogik gehört in die puren Module (`money.js`, `series.js`, `receipt.js`, `store.js`, `einstein.js`) und braucht Tests.
+- Beträge sind ganze Cent. Rechenlogik gehört in die puren Module (`money.js`, `series.js`, `receipt.js`, `store.js`, `einstein.js`, oberer Teil von `ring.js`) und braucht Tests.
 - Datenformat nur erweitern, nie bestehende Felder umdeuten: In der Datenbank liegen echte Einträge.
 - Konto und Person sind fest verbunden (`members.data.userId`). Das setzen nur die Datenbank-Funktionen, nie die Oberfläche. Beitritt nur über Einladungslink.
 - „Gruppe“ in der Oberfläche ist `households`; `groups` in den Daten heißt dort „Anlass“.

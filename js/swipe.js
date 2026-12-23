@@ -12,8 +12,8 @@ const scrollsSideways = (el, root) => {
   return false;
 };
 function place(el, dir, distance) {
-  el.style.translate = dir === 'down' ? `0 ${distance}px` : `${distance}px 0`;
-  el.style.setProperty('--drag', Math.min(1, distance / (dir === 'down' ? innerHeight : innerWidth))); // Hintergrund wird heller
+  el.style.translate = dir === 'right' ? `${distance}px 0` : `0 ${dir === 'up' ? -distance : distance}px`;
+  el.style.setProperty('--drag', Math.min(1, distance / (dir === 'right' ? innerWidth : innerHeight))); // Hintergrund wird heller
 }
 /** Stellt das Element wieder an seinen Platz, sofort. */
 export function reset(el) { el.style.transition = ''; el.style.translate = ''; el.style.removeProperty('--drag'); }
@@ -21,7 +21,7 @@ export function reset(el) { el.style.transition = ''; el.style.translate = ''; e
 export function slideOut(el, dir = 'down') {
   if (calm()) return Promise.resolve();
   el.style.transition = 'translate .22s ease-out';
-  place(el, dir, dir === 'down' ? innerHeight : innerWidth);
+  place(el, dir, dir === 'right' ? innerWidth : innerHeight);
   return new Promise((r) => { setTimeout(r, 220); });
 }
 /** Nach dem Zurückwischen: Die vorige Ansicht kommt von links herein. */
