@@ -270,6 +270,8 @@ function rangeSum(list) {
 export const entryKinds = (on) => `<div class="seg kinds" role="group" aria-label="Art des Eintrags">${[['expense', 'Ausgabe'], ['transfer', 'Geldübergabe'], ['income', 'Geldeingang']]
   .map(([k, label]) => `<button type="button" class="${k === on ? 'on' : ''}" aria-pressed="${k === on}" ${k === on ? '' : `data-act="new-${k}"`}>${label}</button>`).join('')}</div>`;
 export const navRow = (act, title, value = '', id = '') => `<button class="cell" data-act="${act}" ${id ? `data-id="${esc(id)}"` : ''}><span class="cell-main"><span class="cell-title">${title}</span></span><span class="cell-value">${esc(value)}</span>${chevron()}</button>`;
+/** Zeile mit Schalter; `changeSetting` in settings.js sichert ihn. */
+export const toggle = (key, title, on, disabled = false) => `<label class="cell"><span class="cell-main"><span class="cell-title wrap">${title}</span></span><input type="checkbox" class="switch" data-setting="${key}" ${on ? 'checked' : ''} ${disabled ? 'disabled' : ''}></label>`;
 function usualShares(people) {
   if (people.length < 2) return '';
   return `<div class="section">
@@ -298,10 +300,15 @@ export function groupView() {
           <span class="cell-main"><span class="cell-title">${esc(x.name)}</span>${memberNote(x) ? `<span class="cell-sub">${memberNote(x)}</span>` : ''}</span>
           ${x.userId && x.userId === state.uid ? '<span class="badge tint">Du</span>' : ''}${chevron()}</button>`).join('')}
         <button class="cell action" data-act="share-invite">${icon('share')}<span class="cell-main"><span class="cell-title">Mitglied einladen</span></span></button>
+        <button class="cell action" data-act="add-member">${icon('plus')}<span class="cell-main"><span class="cell-title">Person ohne Konto hinzufügen</span></span></button>
       </div>
-      <p class="section-foot">Verschickt einen Link. Wer ihn antippt, erstellt ein Konto und ist dabei. Schick ihn nur Leuten, die alle Einträge sehen dürfen.</p>
+      <p class="section-foot">„Mitglied einladen“ verschickt einen Link. Wer ihn antippt, erstellt ein Konto und ist dabei. Schick ihn nur Leuten, die alle Einträge sehen dürfen. Ohne Konto geht es z. B. für ein Kind ohne Handy.</p>
     </div>
     ${usualShares(members.filter((x) => !x.archived))}
+    <div class="section">
+      <div class="list">${toggle('simplify', 'Schulden zusammenfassen', state.household?.settings?.simplify)}</div>
+      <p class="section-foot">Aus: Jeder zahlt direkt an die Person, die für ihn ausgelegt hat. An: Die App verrechnet über mehrere Personen, damit weniger Überweisungen nötig sind. Gilt für die ganze Gruppe.</p>
+    </div>
     <div class="section">
       <div class="section-head"><h2>Verwalten</h2></div>
       <div class="list">
@@ -309,7 +316,6 @@ export function groupView() {
         ${navRow('groups', 'Anlässe', state.groups.length || 'keine')}
         ${settleDayField()}
         ${navRow('rename-household', 'Name der Gruppe')}
-        ${navRow('add-member', 'Person ohne Konto hinzufügen')}
         ${isOwner() ? navRow('renew-link', 'Einladungslink erneuern') : ''}
       </div>
       ${stale ? `<p class="section-foot neg">${stale === 1 ? 'Ein Dauerauftrag rechnet' : `${stale} Daueraufträge rechnen`} noch mit jemandem, der nicht mehr dabei ist. Bitte öffnen und ändern.</p>` : ''}

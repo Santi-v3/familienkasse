@@ -7,9 +7,8 @@ import { isOffline } from './store.js';
 import { canPush, pushState, enablePush, disablePush, syncPushPrefs, testPush } from './push.js';
 import { device, isInstalled } from './install.js';
 import { VERSION } from './version.js';
-import { avatar, loading, navRow } from './views.js';
+import { avatar, loading, navRow, toggle } from './views.js';
 
-const toggle = (key, title, on, disabled = false) => `<label class="cell"><span class="cell-main"><span class="cell-title wrap">${title}</span></span><input type="checkbox" class="switch" data-setting="${key}" ${on ? 'checked' : ''} ${disabled ? 'disabled' : ''}></label>`;
 const section = (title, rows, foot = '') => `<div class="section">${title ? `<div class="section-head"><h2>${title}</h2></div>` : ''}<div class="list">${rows}</div>${foot ? `<p class="section-foot">${foot}</p>` : ''}</div>`;
 
 let push = 'off';
@@ -23,10 +22,7 @@ export function settingsView() {
     ${m ? `<div class="section"><div class="list"><button class="cell profile" data-act="profile">${avatar(m.id, 'l')}
         <span class="cell-main"><span class="cell-title">${esc(m.name)}</span><span class="cell-sub">Name, Foto und Farbe</span></span>${chevron()}</button></div></div>` : ''}
     ${pushSection()}
-    ${state.household ? `${section('Aufteilen',
-    toggle('simplify', 'Schulden zusammenfassen', state.household?.settings?.simplify),
-    'Aus: Jeder zahlt direkt an die Person, die für ihn ausgelegt hat. An: Die App verrechnet über mehrere Personen, damit weniger Überweisungen nötig sind. Gilt für die ganze Gruppe.')}
-    ${section('', toggle('suggest', 'Letzte Aufteilung vorschlagen', prefs.suggest), 'Zeigt beim Eintragen einen Knopf mit den Anteilen vom letzten Mal, z. B. „Mama 2, Papa 1“. Gilt nur auf diesem Gerät.')}` : ''}
+    ${state.household ? `${section('Aufteilen', toggle('suggest', 'Letzte Aufteilung vorschlagen', prefs.suggest), 'Zeigt beim Eintragen einen Knopf mit den Anteilen vom letzten Mal, z. B. „Mama 2, Papa 1“. Gilt nur auf diesem Gerät.')}` : ''}
     ${section('Einstein', toggle('einstein', 'Einstein anzeigen', prefs.einstein) + toggle('ai', 'KI-Antworten im Chat', prefs.ai && prefs.einstein, !prefs.einstein) + toggle('sound', 'Beim Öffnen miauen', prefs.sound && prefs.einstein, !prefs.einstein),
     'Zieh oben mit dem Finger nach unten, dann kannst du Einstein etwas fragen. Mit KI-Antworten gehen deine Frage und die Einträge, die er dafür braucht, an eine KI von Cloudflare: Namen, Beträge und Notizen, nie Fotos. Ohne KI antwortet er nach festen Regeln, und alles bleibt auf deinem Gerät. Ist das iPhone stumm geschaltet, miaut er nicht.')}
     ${section('Darstellung', `<div class="cell"><div class="seg grow">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button class="${prefs.theme === v ? 'on' : ''}" aria-pressed="${prefs.theme === v}" data-act="theme" data-id="${v}">${l}</button>`).join('')}</div></div>`,
