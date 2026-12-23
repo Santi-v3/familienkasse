@@ -3,10 +3,10 @@
 import { esc, eur, icon, chevron, today, monthName, dayMonth, periodName } from './util.js';
 import { state, memberName, me, expenses, payments, changed, currentTransfers } from './state.js';
 import { addMonths, dateIn, monthOf } from './series.js';
-import { dueUntil, LAST_DAY, openIn, settledUntil, settlementPayments } from './settle.js';
-import { openSheet, closeSheet, emptyState, share, toast } from './ui.js';
+import { dueUntil, LAST_DAY, openIn, parseDay, settledUntil, settlementPayments } from './settle.js';
+import { alertBox, openSheet, closeSheet, emptyState, share, toast } from './ui.js';
 import { create, remove, saveSettings } from './data.js';
-import { avatar, rangeFields } from './views.js';
+import { avatar, navRow, rangeFields } from './views.js';
 import { notifyEntry } from './push.js';
 import { cheer } from './cheer.js';
 
@@ -92,13 +92,19 @@ export function showSettledEntries() {
 
 /* ---------- Abrechnungstag der Gruppe ---------- */
 const settleDay = () => { const n = state.household?.settings?.settleDay; return Number.isInteger(n) && n > 0 && n <= LAST_DAY ? n : 0; };
-const dayName = (n) => (!n ? 'Keiner' : n === LAST_DAY ? 'Monatsende' : `${n}. im Monat`);
-export function settleDayField() {
+const dayName = (n) => (!n ? 'Keiner' : n === LAST_DAY ? 'Monatsende' : `am ${n}.`);
+export const settleDayField = () => navRow('settle-day', 'Abrechnungstag', dayName(settleDay()));
+export async function askSettleDay() {
   const now = settleDay();
-  return `<label class="cell field"><span>Abrechnungstag</span><select data-settle-day>${[0, ...Array.from({ length: 28 }, (_, i) => i + 1), LAST_DAY].map((n) => `<option value="${n}" ${n === now ? 'selected' : ''}>${dayName(n)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>`;
-}
-export async function setSettleDay(n) {
-  if (await saveSettings({ settleDay: n })) toast(n ? `Abrechnungstag: ${dayName(n)}` : 'Kein fester Abrechnungstag mehr');
+  const explain = 'An diesem Tag erinnert die App jeden Monat alle, die noch etwas offen haben. Gib einen Tag von 1 bis 31 ein. 31 ist immer der letzte Tag im Monat. Leer heißt: kein fester Tag.';
+  let input = now ? String(now) : ''; let message = explain; let day = null;
+  while (day === null) {
+    input = await alertBox({ title: 'Abrechnungstag', message, input, digits: 2, placeholder: 'z. B. 15', buttons: [{ label: 'Abbrechen', value: null }, { label: 'Sichern', value: true, style: 'strong' }] });
+    if (input === null) return;
+    day = parseDay(input);
+    message = 'Das geht leider nicht. Bitte nur eine Zahl von 1 bis 31 eingeben, oder das Feld leer lassen.';
+  }
+  if (day !== now && await saveSettings({ settleDay: day })) toast(day ? `Erinnerung jeden Monat ${day === LAST_DAY ? 'am Monatsende' : `am ${day}.`}` : 'Kein fester Abrechnungstag mehr');
 }
 
 /** Hinweis auf der Übersicht ab dem Abrechnungstag, solange für die eigene Person noch etwas offen ist. */

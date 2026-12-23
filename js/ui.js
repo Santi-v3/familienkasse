@@ -90,7 +90,7 @@ sheet.addEventListener('click', (e) => { if (e.target === sheet && !sheet.datase
 /* ---------- Alert / Bestätigen / Eingabe ---------- */
 const alertEl = $('#alert');
 /**
- * @param {{ title: string, message?: string, input?: string|null, placeholder?: string,
+ * @param {{ title: string, message?: string, input?: string|null, placeholder?: string, digits?: number (Zifferntastatur, höchstens so viele Zeichen),
  *           buttons: { label: string, value: any, style?: 'strong'|'danger' }[] }} o
  * @returns {Promise<any>}  value des gedrückten Knopfs (bei Eingabe: der Text)
  */
@@ -101,7 +101,7 @@ export function alertBox(o) {
         <div class="alert-body">
           <h2 class="alert-title">${esc(o.title)}</h2>
           ${o.message ? `<p class="alert-msg">${esc(o.message)}</p>` : ''}
-          ${o.input != null ? `<input class="alert-input" id="alertInput" type="${esc(o.type || 'text')}" value="${esc(o.input)}" placeholder="${esc(o.placeholder || '')}" autocomplete="${o.type === 'password' ? 'new-password' : 'off'}">` : ''}
+          ${o.input != null ? `<input class="alert-input" id="alertInput" type="${esc(o.type || 'text')}" ${o.digits ? `inputmode="numeric" maxlength="${o.digits}"` : ''} value="${esc(o.input)}" placeholder="${esc(o.placeholder || '')}" autocomplete="${o.type === 'password' ? 'new-password' : 'off'}">` : ''}
         </div>
         <div class="alert-actions">${o.buttons.map((b, i) => `<button type="${b.value === null ? 'button' : 'submit'}" value="${i}" class="${b.style || ''}">${esc(b.label)}</button>`).join('')}</div>
       </form>`;

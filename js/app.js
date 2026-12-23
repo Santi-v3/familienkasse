@@ -16,7 +16,7 @@ import {
 import { canPush, send, disablePush, syncPushPrefs } from './push.js';
 import { openSheet, closeSheet, sheetOpen, refreshSheet, toast, share, promptBox, confirmBox, actionSheet, showPhoto } from './ui.js';
 import { save, patch, remove, saveSettings, errorText } from './data.js';
-import { openSettlement, setSettlement, togglePayment, settleNow, shareSettlement, showSettledEntries, setSettleDay } from './settlement.js';
+import { openSettlement, setSettlement, togglePayment, settleNow, shareSettlement, showSettledEntries, askSettleDay } from './settlement.js';
 import { openAdmin, refreshAdmin, sendResetLink } from './admin.js';
 import { openSupport, sendReport, reportCrash } from './support.js';
 import { installGuide } from './install.js';
@@ -146,6 +146,7 @@ const actions = {
   'settle-pick': (el) => togglePayment(el.dataset.id),
   'settle-now': settleNow,
   'settle-share': shareSettlement,
+  'settle-day': askSettleDay,
   'settle-entries': showSettledEntries,
   statement: (el) => openStatement(el.dataset.id),
   'statement-step': (el) => stepStatement(Number(el.dataset.id)),
@@ -237,7 +238,6 @@ document.addEventListener('change', (ev) => {
   if (t.dataset.setting) changeSetting(t);
   else if (t.dataset.until) setUntil(t.dataset.col, t.dataset.until, t.value);
   else if (t.id === 'profilePhoto' && t.files[0]) { const f = t.files[0]; t.value = ''; setProfilePhoto(f); }
-  else if (t.dataset.settleDay != null) setSettleDay(Number(t.value));
   else if (t.id === 'fMonth') { const range = t.value === 'range'; Object.assign(state.filter, { range, month: range ? '' : t.value }); if (range) startRange(state.filter); changed(); }
   else if (t.id === 'fPerson') { state.filter.people = t.value ? [t.value] : []; changed(); }
   else if (SELECTS[t.id]) { const [part, key] = SELECTS[t.id]; state[part][key] = t.value; changed(); }

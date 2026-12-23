@@ -1,2 +1,2 @@
 /** Versionsnummer für Fehlermeldungen; bei jeder Veröffentlichung erhöhen. */
-export const VERSION = '3.13.2';
+export const VERSION = '3.14.0';

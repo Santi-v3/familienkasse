@@ -186,3 +186,38 @@ export function when(at, now) {
   if (days < 2) return `${days ? 'gestern' : 'heute'}, ${at.getHours()}:${String(at.getMinutes()).padStart(2, '0')} Uhr`;
   return days < 7 ? DAYS[at.getDay()] : `${at.getDate()}. ${MONTHS[at.getMonth()]}`;
 }
+
+/* ---------- Im Chat ---------- */
+/* Selbst geschrieben, denn die Witze der KI gehen oft daneben. Nie über Schulden oder Geld einer Person, nie mit Beträgen. */
+export const QUIPS = {
+  essen: [/lebensmittel|einkauf|essen|restaurant|edeka|rewe|aldi|lidl|bäcker/i, [
+    'Und wo stehen da meine Würstchen?', 'Leckerlis habe ich auf keinem Bon gefunden. Skandal.', 'Beim nächsten Einkauf bitte Thunfisch. Viel Thunfisch.', 'Jetzt habe ich Hunger. Hatte ich vorher auch schon.']],
+  schulden: [/schuld|offen|begleichen|zahlt/i, [
+    'Mir schuldet übrigens auch jemand ein Leckerli.', 'Ich nehme als Zahlung auch Würstchen.', 'Bei mir zahlt man mit Kraulen. Klappt immer.']],
+  hilfe: [/tipp|„/i, [
+    'Ich würde es selbst machen, aber ich habe Pfoten.', 'Wenn es klappt, gibt es ein Leckerli. Für mich.', 'Ganz einfach. Ich drücke auch immer überall drauf.', 'Ich habe das im Schlaf gelernt. Ich schlafe viel.']],
+};
+const QUIPS_ANY = [
+  'Macht ein Leckerli.', 'Mit allen vier Pfoten nachgezählt.', 'So. Und jetzt zurück in meinen Karton.', 'Die Auskunft war gratis. Das Würstchen danach nicht.', 'Mein Napf ist übrigens leer.',
+  'Dafür bin ich extra von der Fensterbank aufgestanden.', 'Und jetzt bitte einmal hinter den Ohren kraulen.', 'Fast hätte ich den Zettel dazu vom Tisch geschubst.', 'Hat da gerade jemand eine Dose aufgemacht?', 'Kluge Frage. Trotzdem will ich Suppe.',
+];
+/**
+ * Manchmal ein Spruch hinter einer Auskunft, passend zum Thema. Keiner kommt zweimal, bevor nicht alle passenden dran waren.
+ * @returns {(question: string, text: string) => string}  leer: diesmal keiner
+ */
+export function quipper(random = Math.random) {
+  let used = [];
+  return (question, text) => {
+    if (!/€|„/.test(text) || /leckerli|würstchen/i.test(text) || random() < 0.4) return ''; // beim Plaudern ist er schon selbst lustig
+    const topic = Object.values(QUIPS).find(([about]) => about.test(question)) || (/€/.test(text) ? null : QUIPS.hilfe);
+    const fits = [...(topic ? topic[1] : []), ...QUIPS_ANY];
+    let fresh = fits.filter((q) => !used.includes(q));
+    if (!fresh.length) { used = used.filter((q) => !fits.includes(q)); fresh = fits; }
+    // Solange es passende zum Thema gibt, kommen die zuerst
+    const best = fresh.filter((q) => topic?.[1].includes(q));
+    const list = best.length ? best : fresh;
+    const quip = list[Math.floor(random() * list.length)];
+    used.push(quip);
+    return quip;
+  };
+}

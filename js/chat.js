@@ -6,12 +6,14 @@ import { expenses, me, payments, prefs, state } from './state.js';
 import { withTimeout } from './store.js';
 import { converse } from './ai.js';
 import { answer, suggestions } from './answers.js';
+import { quipper } from './einstein.js';
 import { hush, speak } from './talk.js';
 import { reset, slideOut, swipe } from './swipe.js';
 
 const chat = $('#chat');
 const PATIENCE = 45000;
-const turns = []; // { role: 'user'|'assistant', content, note? }
+const turns = []; // { role: 'user'|'assistant', content, quip?, note? }
+const quip = quipper();
 let busy = false;
 let resting = null; // { why, until }: Solange fragt die App die KI gar nicht erst
 
@@ -62,7 +64,9 @@ async function think(question, history, book) {
 /** Betrag und Euro-Zeichen, Tag und Monat bleiben in einer Zeile. */
 const stick = (text) => text.replace(/(\d) (?=€)/g, '$1\u00a0').replace(/(\d\.) (?=[A-ZÄ])/g, '$1\u00a0');
 const face = '<span class="face"><img src="icons/icon-192.png" alt=""><img src="media/einstein-spricht.png" alt=""></span>';
-const bubble = (t) => `<div class="said ${t.role === 'user' ? 'mine' : ''}"><p>${esc(t.content)}</p>${t.note ? `<small>${icon('info')}${esc(t.note)}</small>` : ''}</div>`;
+/** Was in der Blase steht: die Auskunft, manchmal mit einem Spruch dahinter. Die KI bekommt später nur die Auskunft. */
+const whole = (t) => (t.quip ? `${t.content}${t.content.includes('\n') ? '\n' : ' '}${t.quip}` : t.content);
+const bubble = (t) => `<div class="said ${t.role === 'user' ? 'mine' : ''}"><p>${esc(whole(t))}</p>${t.note ? `<small>${icon('info')}${esc(t.note)}</small>` : ''}</div>`;
 function build() {
   chat.innerHTML = `
     <header class="chat-nav">${face}<div><h2 id="chatTitle" tabindex="-1" autofocus>Einstein</h2><p id="chatSub"></p></div><button type="button" class="nav-btn bold" data-close>Fertig</button></header>
@@ -101,10 +105,10 @@ async function ask(question, quick = false) {
   if (!own) $('#chatStatus').textContent = 'Einstein denkt nach …';
   const reply = own ? { content: own, note: '' } : await think(question, history, book);
   busy = false;
-  turns.push({ role: 'assistant', ...reply, content: stick(reply.content) });
+  turns.push({ role: 'assistant', ...reply, content: stick(reply.content), quip: reply.note || Object.values(SORRY).includes(reply.content) ? '' : quip(question, reply.content) });
   drawFrame(); drawLog();
   if (!chat.open) return; // schon geschlossen: beim nächsten Öffnen steht die Antwort da
-  const { content, note } = turns.at(-1);
+  const { note } = turns.at(-1); const content = whole(turns.at(-1));
   $('#chatStatus').textContent = [content, note].filter(Boolean).join(' ');
   speak($('.chat-nav .face', chat), $('.said:last-child p', chat), content, Math.max(1, Math.ceil(content.length / 70)));
 }

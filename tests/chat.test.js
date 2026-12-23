@@ -4,6 +4,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { TOOLS, briefing, lookup, match, personId } from '../js/lookup.js';
 import { answer, periodIn, suggestions } from '../js/answers.js';
 import { amountsIn, converse, strayAmounts, tidy } from '../js/ai.js';
+import { QUIPS, quipper } from '../js/einstein.js';
 import { HELP, findHelp } from '../js/help.js';
 
 const people = [{ id: 'm', name: 'Mama', active: true }, { id: 'p', name: 'Papa', active: true }, { id: 'e', name: 'Emil', active: true }];
@@ -197,4 +198,23 @@ test('Einstein kennt den teuersten Monat über alle Monate, nicht nur die letzte
   assert.match(briefing(b), /Am meisten von allen: August 2026: 1\.472,57\s€/);
   assert.match(JSON.parse(lookup(b, 'ausgaben', {})).teuerster_monat, /^August 2026/);
   assert.doesNotMatch(briefing({ ...b, expenses: [e('2026-12-10', 100)] }), /je Monat/);
+});
+
+test('Einsteins Sprüche: manchmal, passend zum Thema, ohne Wiederholung und nie mit Betrag', () => {
+  const q = quipper(() => 0.5);
+  const food = Array.from({ length: 14 }, () => q('Was haben wir für Lebensmittel ausgegeben?', 'Es waren 5,00 €.'));
+  assert.equal(new Set(food).size, 14);
+  assert.ok(food.slice(0, 4).every((x) => QUIPS.essen[1].includes(x)));
+  assert.ok(q('Was haben wir für Lebensmittel ausgegeben?', 'Es waren 5,00 €.')); // von vorn, wenn alle dran waren
+  assert.ok(QUIPS.hilfe[1].includes(quipper(() => 0.5)('Wo finde ich das?', 'Im Tab „Gruppe“.')));
+  assert.equal(quipper(() => 0.1)('Wie viel?', '5,00 €'), ''); // nicht jedes Mal
+  assert.equal(q('Magst du Hunde?', 'Mrrr, nein.'), ''); // beim Plaudern ist die KI selbst dran
+  for (const [, list] of Object.values(QUIPS)) for (const x of list) assert.doesNotMatch(x, /\d|€|\bKI\b/);
+});
+
+test('Katzenlaute bekommen ein Satzzeichen', () => {
+  assert.equal(tidy('Miau 284,74 € im Dezember.'), 'Miau! 284,74 € im Dezember.');
+  assert.equal(tidy('Mama war es. Mrrr'), 'Mama war es. Mrrr.');
+  assert.equal(tidy('Mrrr, du schuldest nichts.'), 'Mrrr, du schuldest nichts.');
+  assert.equal(tidy('Schnurr!'), 'Schnurr!');
 });

@@ -550,15 +550,16 @@ end $$;
 revoke all on function public.call_cleanup() from public, anon, authenticated;
 revoke all on function public.schedule_cleanup(text) from public, anon, authenticated;
 
--- Abrechnungstag der Gruppe (settings.settleDay: 1 bis 28, 31 = Monatsende): Wer hat heute noch etwas offen?
+-- Abrechnungstag der Gruppe (settings.settleDay: 1 bis 31, 31 = Monatsende): Wer hat heute noch etwas offen?
 -- Rechnet wie js/settle.js: Zahlungen aus einer Abrechnung zählen zu ihrem Zeitraum (settles), nicht zum Tag der Zahlung.
 create or replace function public.due_settlements(p_day date default (now() at time zone 'Europe/Berlin')::date)
 returns table(user_id uuid, group_name text, until date, open_cents bigint) language sql stable security definer set search_path = public as $$
   with due as (
     select h.id, h.name, case when h.settings->>'settleDay' = '31' then p_day else date_trunc('month', p_day)::date - 1 end as until
     from public.households h
-    where h.delete_after is null and h.settings->>'settleDay' in (extract(day from p_day)::int::text,
-      case when extract(day from p_day + 1) = 1 then '31' end) -- 31 gilt am letzten Tag jedes Monats
+    where h.delete_after is null and (h.settings->>'settleDay' = extract(day from p_day)::int::text
+      -- Gibt es den Tag in diesem Monat nicht, gilt der letzte. 31 heißt immer Monatsende.
+      or extract(day from p_day + 1) = 1 and h.settings->>'settleDay' in ('29', '30', '31') and h.settings->>'settleDay' > extract(day from p_day)::int::text)
   ), entries as (
     select due.id, due.until::text as until, d.col, d.data, coalesce(d.data->>'settles', d.data->>'date') as day, coalesce(d.data->>'createdAt', '') collate "C" as moment,
       d.col = 'payments' and d.data->>'settles' is null and d.data->>'kind' is distinct from 'income' as plain

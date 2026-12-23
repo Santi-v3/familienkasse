@@ -99,10 +99,17 @@ export function settlementPayments({ from, to, transfers }, { note, today, now, 
 }
 
 export const LAST_DAY = 31;
-/** Bis wohin ist am Abrechnungstag zu begleichen? Bis zum Ende des Vormonats, am „letzten Tag“ bis heute. */
+/** Eingetippter Abrechnungstag: 1 bis 31, leer heißt keiner (0). @returns {number|null}  null: keine gültige Eingabe */
+export function parseDay(text) {
+  const t = String(text).trim();
+  if (!t) return 0;
+  const n = /^\d{1,2}\.?$/.test(t) ? parseInt(t, 10) : 0;
+  return n >= 1 && n <= LAST_DAY ? n : null;
+}
+/** Bis wohin ist am Abrechnungstag zu begleichen? Bis zum Ende des Vormonats, am „letzten Tag“ bis heute. Ist der Monat kürzer, zählt sein letzter Tag. */
 export function dueUntil(day, today) {
   const month = monthOf(today);
   const last = dateIn(month, LAST_DAY);
   if (day === LAST_DAY) return today === last ? last : dateIn(addMonths(month, -1), LAST_DAY);
-  return dateIn(addMonths(month, Number(today.slice(8)) >= day ? -1 : -2), LAST_DAY);
+  return dateIn(addMonths(month, today >= dateIn(month, day) ? -1 : -2), LAST_DAY);
 }

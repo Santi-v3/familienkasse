@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { balances, splitExpense, statement } from '../js/money.js';
-import { dueUntil, LAST_DAY, openIn, settledUntil, settlementPayments } from '../js/settle.js';
+import { dueUntil, LAST_DAY, openIn, parseDay, settledUntil, settlementPayments } from '../js/settle.js';
 
 const IDS = ['mama', 'papa', 'jonas'];
 const cost = (paidBy, amount, date, parts = { mama: 2, papa: 1, jonas: 1 }) => ({ paidBy, amount, date, shares: splitExpense(amount, 'shares', parts).shares });
@@ -142,4 +142,15 @@ test('Abrechnungstag: bis wohin ist zu begleichen?', () => {
   assert.equal(dueUntil(LAST_DAY, '2026-11-30'), '2026-11-30');
   assert.equal(dueUntil(LAST_DAY, '2026-11-29'), '2026-10-31');
   assert.equal(dueUntil(LAST_DAY, '2027-02-28'), '2027-02-28');
+  // Den 30. gibt es im Februar nicht: Dann zählt der letzte Tag
+  assert.equal(dueUntil(30, '2027-02-27'), '2026-12-31');
+  assert.equal(dueUntil(30, '2027-02-28'), '2027-01-31');
+  assert.equal(dueUntil(30, '2026-11-30'), '2026-10-31');
+  assert.equal(dueUntil(29, '2028-02-29'), '2028-01-31');
+});
+
+test('Abrechnungstag eintippen: 1 bis 31, leer heißt keiner', () => {
+  assert.deepEqual(['1', ' 15 ', '15.', '31', '07'].map(parseDay), [1, 15, 15, 31, 7]);
+  assert.equal(parseDay(''), 0);
+  assert.deepEqual(['0', '32', '1,5', '-3', 'abc', '1.5', '100'].map(parseDay), Array(7).fill(null));
 });

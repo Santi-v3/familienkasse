@@ -27,9 +27,10 @@ export function strayAmounts(text, sources) {
     && !known.some((k) => set.has(c + k)));
 }
 
-/** Entfernt Formatierung, die der Chat nicht zeigt. */
+/** Entfernt Formatierung, die der Chat nicht zeigt, und ergänzt das Satzzeichen nach einem „Miau“. */
 export const tidy = (text) => String(text ?? '')
-  .replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').replace(/^\s*[*•-]\s+/gm, '– ').replace(/[   ]/g, ' ').replace(/\u2011/g, '-').replace(/ +$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
+  .replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').replace(/^\s*[*•-]\s+/gm, '– ').replace(/[   ]/g, ' ').replace(/\u2011/g, '-').replace(/ +$/gm, '').replace(/\n{3,}/g, '\n\n').trim()
+  .replace(/^(Miau|Mrrr|Schnurr)(?=\s+[A-ZÄÖÜ\d])/, '$1!').replace(/\b(Miau|Mrrr|Schnurr)$/, '$1.');
 
 /**
  * @param {{ question: string, history: { role: 'user'|'assistant', content: string }[], book: import('./lookup.js').Book,
