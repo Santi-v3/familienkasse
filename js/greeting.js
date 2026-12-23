@@ -5,6 +5,7 @@ import { $, store } from './util.js';
 import { prefs, state } from './state.js';
 import { playStory } from './story.js';
 import { reset, slideOut } from './swipe.js';
+import { holdToClap, loadClap } from './clap.js';
 
 const NAME = 'fk-name';
 const AWAY = 30 * 60000; // so lange muss die App im Hintergrund gewesen sein, um neu zu begrüßen
@@ -38,6 +39,20 @@ function playChime() {
     volume.gain.setValueAtTime(0, t); volume.gain.linearRampToValueAtTime(0.13, t + 0.02); volume.gain.exponentialRampToValueAtTime(0.001, t + 0.7);
     tone.connect(volume).connect(ctx.destination); tone.start(t); tone.stop(t + 0.75);
   });
+}
+/** Klatschen: ein kurzes Rauschen und darunter ein dumpfer Schlag. */
+function playClap() {
+  const t = ctx.currentTime;
+  const noise = ctx.createBuffer(1, ctx.sampleRate * 0.12, ctx.sampleRate);
+  const data = noise.getChannelData(0);
+  for (let i = 0; i < data.length; i += 1) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 4;
+  const source = ctx.createBufferSource(); const filter = ctx.createBiquadFilter(); const volume = ctx.createGain();
+  source.buffer = noise; filter.type = 'bandpass'; filter.frequency.value = 1500; filter.Q.value = 0.7; volume.gain.value = 0.9;
+  source.connect(filter).connect(volume).connect(ctx.destination); source.start(t);
+  const thump = ctx.createOscillator(); const low = ctx.createGain();
+  thump.frequency.setValueAtTime(190, t); thump.frequency.exponentialRampToValueAtTime(70, t + 0.1);
+  low.gain.setValueAtTime(0.5, t); low.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+  thump.connect(low).connect(ctx.destination); thump.start(t); thump.stop(t + 0.15);
 }
 /** Spricht mit der eingebauten deutschen Stimme des Geräts, falls es eine gibt. */
 function speak(text) {
@@ -76,13 +91,19 @@ async function close() {
   leaving = true;
   story?.stop();
   await slideOut(box, 'up');
-  box.hidden = true; reset(box);
+  box.hidden = true; reset(box); clap.reset();
   leaving = false;
 }
+const clap = holdToClap(box, $('.hello-go', box), {
+  hold: () => story?.stop(),
+  hit: () => { if (audible()) playClap(); },
+  done: close,
+});
 box.addEventListener('click', async (e) => {
+  if (e.target.closest('.hello-go')) { unlock(); return; } // der Knopf wird gehalten, siehe clap.js
   const cat = e.target.closest('.hello-cat');
   const saying = box.classList.contains('say');
-  const onward = e.target.closest('.hello-go, [data-act], a') || !box.classList.contains('card'); // sonst blättert man nur im Rückblick
+  const onward = e.target.closest('[data-act], a') || !box.classList.contains('card'); // sonst blättert man nur im Rückblick
   if (saying && !cat && onward) close();
   if (heard && !cat) return;
   await unlock();
@@ -95,6 +116,7 @@ async function perform(content) {
   const text = name ? `Willkommen, ${name}!` : 'Willkommen!';
   $('.hello-text b', box).textContent = name || '';
   heard = false;
+  loadClap().catch(() => {}); // ohne Netz öffnet der Knopf einfach so
   if (prefs.sound) {
     window.speechSynthesis?.getVoices(); // lädt die Stimmen vor
     await Promise.race([prepare(), wait(500)]);
@@ -107,7 +129,7 @@ async function perform(content) {
   }
   await meowOnce();
   await wait(250);
-  box.classList.add('say'); // Einstein wird klein, dann erscheinen „Willkommen“ und der Name
+  box.classList.add('say'); clap.sit(); // Einstein setzt sich nach unten, daneben erscheint die Sprechblase
   if (audible()) { playChime(); speak(text); }
 
   await wait(1300);

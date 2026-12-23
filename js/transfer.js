@@ -2,12 +2,13 @@
    jemandem an, gehört aber jemand anderem, z. B. Kindergeld).
    Beide verschieben nur den Stand zwischen zwei Personen und zählen nicht als Ausgabe. */
 import { $, esc, eur, icon, parseCents, centsToInput, today, dateLabel } from './util.js';
-import { state, member, memberName, activeMembers, me, isIncome } from './state.js';
+import { state, member, memberName, activeMembers, me, isIncome, currentTransfers } from './state.js';
 import { templateOf } from './series.js';
 import { openSheet, closeSheet, toast } from './ui.js';
 import { save, newId } from './data.js';
 import { saveInSeries, seriesSection, untilOptions } from './recurring.js';
 import { notifyEntry } from './push.js';
+import { cheer } from './cheer.js';
 
 let current = null; // { id, kind }
 
@@ -56,6 +57,15 @@ function explain() {
       : `${from} gibt ${to} ${amount}. Damit sinken die Schulden von ${from}. Geschenktes Geld wie Taschengeld gehört nicht hierher.`;
 }
 
+/** Wartet, bis die gesicherte Zahlung in den Daten angekommen ist (höchstens 3 Sekunden). */
+async function arrived(id, updatedAt) {
+  for (let i = 0; i < 30; i += 1) {
+    if (state.payments.some((p) => p.id === id && p.updatedAt === updatedAt)) return true;
+    await new Promise((r) => { setTimeout(r, 100); });
+  }
+  return false;
+}
+
 export async function saveTransfer() {
   const from = $('#pFrom').value;
   const to = $('#pTo').value;
@@ -77,9 +87,12 @@ export async function saveTransfer() {
   if ($('#pRepeat')?.value) { doc.repeat = 'monthly'; if ($('#pUntil').value) doc.until = $('#pUntil').value; }
 
   $('#sheetRight').disabled = true;
-  const ok = old && templateOf(state.payments, old) ? await saveInSeries('payments', old, doc) : await save('payments', current.id || newId('payments'), doc);
+  const owed = currentTransfers().length > 0;
+  const id = current.id || newId('payments');
+  const ok = old && templateOf(state.payments, old) ? await saveInSeries('payments', old, doc) : await save('payments', id, doc);
   if (!ok) { const b = $('#sheetRight'); if (b) b.disabled = false; return; }
   closeSheet();
   notifyEntry('payments', doc, old ? 'geändert' : '');
   toast(doc.repeat ? 'Gesichert – kommt jetzt jeden Monat' : `${current.kind === 'income' ? title : `${memberName(from)} an ${memberName(to)}`}: ${eur(amount)} · ${dateLabel(date)}`);
+  if (owed && await arrived(id, now) && !currentTransfers().length) cheer().catch(() => {}); // ohne Netz fehlt nur das Bild
 }

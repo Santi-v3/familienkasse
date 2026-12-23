@@ -8,7 +8,7 @@ Haushaltskasse einer Familie als Web-App (GitHub Pages + Supabase). Kein Build-S
 - Datenformat nur erweitern, nie bestehende Felder umdeuten: In der Datenbank liegen echte Einträge.
 - Konto und Person sind fest verbunden (`members.data.userId`). Das setzen nur die Datenbank-Funktionen, nie die Oberfläche. Beitritt nur über Einladungslink.
 - „Gruppe“ in der Oberfläche ist `households`; `groups` in den Daten heißt dort „Anlass“.
-- Einstein (Maskottchen, der echte Hauskater) spricht nach festen Regeln in `einstein.js`, ohne KI-Dienst. Bilder und App-Symbole erzeugt `tools/draw-einstein.js`.
+- Einstein (Maskottchen, der echte Hauskater) spricht nach festen Regeln in `einstein.js`, ohne KI-Dienst. Bilder und App-Symbole erzeugt `tools/draw-einstein.js`. `media/einstein-klatscht.webp` und `-jubelt.webp` sind von Hand freigestellte Videobilder: nie einfärben oder filtern, nur die Goldkette ist gezeichnet.
 - Alles aus der Datenbank mit `esc()` ins HTML setzen.
 - Vor jedem Push: `npm test` und `npx eslint .` (oder globales `eslint .`). `VERSION` in `js/version.js` erhöhen.
 - Ausprobieren ohne Anmeldung: `node tests/app/server.js` (erfundene Familie; mit `?admin` samt Dashboard). In der App selbst gibt es keine Demo.
