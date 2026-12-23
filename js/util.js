@@ -5,6 +5,8 @@ export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
 /** Text sicher in HTML einsetzen. Alle Daten aus der Datenbank laufen hier durch. */
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/** Zum Vergleichen: klein, ohne Akzente und Umlautpunkte. */
+export const plain = (s) => String(s ?? '').toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/\p{M}/gu, '');
 
 /* ---------- Geld ---------- */
 const EUR = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' });
@@ -81,6 +83,8 @@ const PATHS = {
   gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M5.5 18.5l2.1-2.1M16.4 7.6l2.1-2.1"/>',
   inbox: '<path d="M12 3v9M8 8.5l4 4 4-4"/><path d="M4 13v6a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-6h-5a3 3 0 0 1-6 0z"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 21h4"/>',
+  arrowUp: '<path d="M12 20V5M5.5 11.5 12 5l6.5 6.5"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.2"/>',
   arrows: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',
   note: '<path d="M5 4h14v11l-5 5H5z"/><path d="M14 20v-5h5"/>',
   photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',

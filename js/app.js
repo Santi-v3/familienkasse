@@ -1,9 +1,9 @@
 /* Einstiegspunkt: Navigation, Aktionen, Start. */
 import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, uid as newUid, store, MEMBER_COLORS } from './util.js';
-import { state, setPref, onChange, changed, member, memberName, me, usualShare, hasAccount, isOwner, allEntries, currentBalances, currentTransfers, isIncome, groupName } from './state.js';
+import { state, prefs, setPref, onChange, changed, member, memberName, me, usualShare, hasAccount, isOwner, allEntries, currentBalances, currentTransfers, isIncome, groupName } from './state.js';
 import { addMonths, monthOf } from './series.js';
 import { deletedGroups, overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard, myBalance } from './views.js';
-import { reset, slideBack, slideOut, swipe } from './swipe.js';
+import { reset, settle as springBack, slideBack, slideOut, swipe } from './swipe.js';
 import { statsView, statsMonth, statsDrawn, statsPeople, toggleStatsPerson } from './stats.js';
 import { openEditor, saveEditor, editorDraft, editorIsOpen } from './editor.js';
 import { openExpense, editOpenExpense } from './detail.js';
@@ -22,6 +22,7 @@ import { openSupport, sendReport, reportCrash } from './support.js';
 import { installGuide } from './install.js';
 import { greet, greeted, rememberName } from './greeting.js';
 import { remember } from './einstein.js';
+import { canChat, openChat } from './chat.js';
 import { init as initBackend } from './backend.js';
 import { friendly } from './gate.js';
 import { withTimeout } from './store.js';
@@ -41,6 +42,7 @@ function draw() {
   $$('.tab').forEach((t) => { const on = t.dataset.view === state.view; t.classList.toggle('on', on); if (on) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
   $$('.view').forEach((s) => s.classList.toggle('on', s.id === `v-${state.view}`));
   $('#navTitle').textContent = v.title;
+  $('#navChat').hidden = !prefs.einstein || !state.backend;
   $('#navAdd').hidden = !v.add || !state.household || !state.members.length;
   const root = $(`#v-${state.view}`);
   if (state.view === 'eintraege') entriesView(root);
@@ -57,8 +59,13 @@ onChange(checkMembership);
 /* Wie viele Schritte man in der App schon gegangen ist: So weit geht Wischen nach rechts zurück */
 let depth = history.state?.depth ?? -1;
 let swipedBack = false;
+/* Von oben nach unten ziehen: Einstein schaut herein, beim Loslassen öffnet sich der Chat */
+const peek = $('#peek');
+const pull = { reach: 110, down: () => { springBack(peek); openChat(); } };
+swipe($('#nav'), { ...pull, moving: () => peek, ready: canChat });
 swipe($('.page'), {
-  ready: () => depth > 0, moving: () => $(`#v-${state.view}`),
+  ...pull,
+  ready: (dir) => (dir === 'down' ? scrollY <= 0 && canChat() : depth > 0), moving: (dir) => (dir === 'down' ? peek : $(`#v-${state.view}`)),
   right: async () => { await slideOut($(`#v-${state.view}`), 'right'); swipedBack = true; history.back(); },
 });
 function route() {
@@ -145,6 +152,7 @@ const actions = {
   zoom: (el) => showPhoto(el.src),
 
   einstein: talkToEinstein,
+  chat: openChat,
   'clear-filter': () => { Object.assign(state.filter, { cat: '', people: [], group: '', month: '', range: false, from: '', to: '' }); changed(); },
   'stats-period': (el) => { state.stats.period = el.dataset.id; if (el.dataset.id === 'range') startRange(state.stats); changed(); },
   'stats-person': (el) => { toggleStatsPerson(el.dataset.id); changed(); },

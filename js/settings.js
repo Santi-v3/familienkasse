@@ -27,8 +27,8 @@ export function settingsView() {
     toggle('simplify', 'Schulden zusammenfassen', state.household?.settings?.simplify),
     'Aus: Jeder zahlt direkt an die Person, die für ihn ausgelegt hat. An: Die App verrechnet über mehrere Personen, damit weniger Überweisungen nötig sind. Gilt für die ganze Gruppe.')}
     ${section('', toggle('suggest', 'Letzte Aufteilung vorschlagen', prefs.suggest), 'Zeigt beim Eintragen einen Knopf mit den Anteilen vom letzten Mal, z. B. „Mama 2, Papa 1“. Gilt nur auf diesem Gerät.')}` : ''}
-    ${section('Einstein', toggle('einstein', 'Einstein anzeigen', prefs.einstein) + toggle('sound', 'Beim Öffnen miauen', prefs.sound && prefs.einstein, !prefs.einstein),
-    'Einstein ist die Hauskatze. Er begrüßt dich und erklärt die Zahlen. Er rechnet nur auf deinem Gerät. Ist das iPhone stumm geschaltet, bleibt auch er still.')}
+    ${section('Einstein', toggle('einstein', 'Einstein anzeigen', prefs.einstein) + toggle('ai', 'KI-Antworten im Chat', prefs.ai && prefs.einstein, !prefs.einstein) + toggle('sound', 'Beim Öffnen miauen', prefs.sound && prefs.einstein, !prefs.einstein),
+    'Zieh oben mit dem Finger nach unten, dann kannst du Einstein etwas fragen. Mit KI-Antworten gehen deine Frage und die Einträge, die er dafür braucht, an eine KI von Cloudflare: Namen, Beträge und Notizen, nie Fotos. Ohne KI antwortet er nach festen Regeln, und alles bleibt auf deinem Gerät. Ist das iPhone stumm geschaltet, miaut er nicht.')}
     ${section('Darstellung', `<div class="cell"><div class="seg grow">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button class="${prefs.theme === v ? 'on' : ''}" aria-pressed="${prefs.theme === v}" data-act="theme" data-id="${v}">${l}</button>`).join('')}</div></div>`,
     'Die Schriftgröße übernimmt die App vom iPhone: Einstellungen → Anzeige & Helligkeit → Textgröße.')}
     ${section('App und Daten', navRow('install', 'Als App installieren') + (state.household ? navRow('export', 'Als Tabelle exportieren') : ''))}
@@ -56,7 +56,7 @@ function pushSection() {
 export async function changeSetting(el) {
   const key = el.dataset.setting;
   const on = el.checked;
-  if (['suggest', 'reports', 'einstein', 'sound'].includes(key)) setPref(key, on);
+  if (['suggest', 'reports', 'einstein', 'ai', 'sound'].includes(key)) setPref(key, on);
   else if (key === 'simplify') await saveSettings({ simplify: on });
   else if (key === 'push') {
     el.disabled = true;

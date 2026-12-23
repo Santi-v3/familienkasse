@@ -1,4 +1,4 @@
-/* Wischgesten wie auf dem iPhone: nach unten schließt, nach rechts geht zurück.
+/* Wischgesten wie auf dem iPhone: nach unten schließt, nach rechts geht zurück, von oben ziehen holt Einstein.
    Das Fenster folgt dem Finger und federt zurück, wenn man zu kurz wischt. */
 const START = 4; // ab so vielen Punkten steht die Richtung fest
 const EDGE = 22; // hier beginnt die eigene Zurück-Geste von iOS
@@ -34,20 +34,25 @@ export function settle(el) {
 
 /**
  * @param {HTMLElement} root  hier wird gewischt
- * @param {{ down?: () => void, right?: () => void, moving?: () => HTMLElement, ready?: () => boolean, edge?: boolean }} o
- *   down/right: läuft, wenn weit oder schnell genug gewischt wurde, und kümmert sich um slideOut() oder settle().
+ * @param {{ down?: () => void, right?: () => void, up?: () => void, moving?: (dir: string) => HTMLElement,
+ *           ready?: (dir: string, target: HTMLElement) => boolean, edge?: boolean, reach?: number }} o
+ *   down/right/up: läuft, wenn weit oder schnell genug gewischt wurde, und kümmert sich um slideOut() oder settle().
  *   edge: auch am linken Rand selbst zuständig sein (in Fenstern, sonst blättert iOS die Seite dahinter um)
+ *   reach: beim Herunterziehen muss der Finger so weit; Schwung allein reicht nicht. Ab da trägt das Element die Klasse „far“.
  */
-export function swipe(root, { down, right, moving = () => root, ready = () => true, edge = false }) {
+export function swipe(root, { down, right, up, moving = () => root, ready = () => true, edge = false, reach = 0 }) {
   let s = null;
+  const pull = (o) => (o.dir === 'down' ? reach : 0);
   root.addEventListener('touchstart', (e) => {
     s = null;
     const { target } = e; const [touch] = e.touches;
-    if (e.touches.length > 1 || !ready()) return;
+    if (e.touches.length > 1) return;
     if (target === document.activeElement && target.matches('input, textarea')) return; // Text markieren
     const inEdge = touch.clientX < EDGE;
     if (inEdge && !edge) return;
-    s = { target, inEdge, x: touch.clientX, y: touch.clientY, dir: '', distance: 0, speed: 0, at: e.timeStamp, down: down && atTop(target, root), right: right && !scrollsSideways(target, root) };
+    const can = { down: down && ready('down', target) && atTop(target, root), right: right && ready('right', target) && !scrollsSideways(target, root), up: up && ready('up', target) };
+    if (!can.down && !can.right && !can.up) return;
+    s = { target, inEdge, x: touch.clientX, y: touch.clientY, dir: '', distance: 0, speed: 0, at: e.timeStamp, can };
     if (inEdge) e.preventDefault();
   }, { passive: !edge });
   root.addEventListener('touchmove', (e) => {
@@ -55,25 +60,31 @@ export function swipe(root, { down, right, moving = () => root, ready = () => tr
     const dx = e.touches[0].clientX - s.x; const dy = e.touches[0].clientY - s.y;
     if (!s.dir) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < START) return;
-      if (s.down && dy > Math.abs(dx)) s.dir = 'down';
-      else if (s.right && dx > Math.abs(dy) * 1.5) s.dir = 'right';
+      if (s.can.down && dy > Math.abs(dx)) s.dir = 'down';
+      else if (s.can.up && -dy > Math.abs(dx)) s.dir = 'up';
+      else if (s.can.right && dx > Math.abs(dy) * 1.5) s.dir = 'right';
       if (!s.dir || e.touches.length > 1 || !e.cancelable) { s = null; return; }
-      moving().style.transition = 'none';
+      moving(s.dir).style.transition = 'none';
     }
     e.preventDefault();
-    const distance = Math.max(0, s.dir === 'down' ? dy : dx);
+    const distance = Math.max(0, s.dir === 'down' ? dy : s.dir === 'up' ? -dy : dx);
     s.speed = (distance - s.distance) / Math.max(1, e.timeStamp - s.at);
     s.distance = distance; s.at = e.timeStamp;
-    place(moving(), s.dir, distance);
+    const far = pull(s);
+    if (far) moving(s.dir).classList.toggle('far', distance >= far);
+    place(moving(s.dir), s.dir, far ? Math.min(distance, far) + Math.max(0, distance - far) * 0.2 : distance);
   }, { passive: false });
   const end = (e) => {
     const done = s; s = null;
     if (!done) return;
     if (!done.dir) { if (done.inEdge && e.type === 'touchend') { done.target.focus?.(); done.target.click(); } return; } // nur getippt
-    const size = done.dir === 'down' ? moving().offsetHeight : moving().offsetWidth;
+    const el = moving(done.dir);
+    const size = done.dir === 'right' ? el.offsetWidth : el.offsetHeight;
     const still = e.timeStamp - done.at > 120; // Finger blieb stehen: kein Schwung
-    const enough = e.type === 'touchend' && (done.distance > size * 0.33 || (!still && done.speed > 0.45 && done.distance > 30));
-    if (!enough) settle(moving()); else if (done.dir === 'down') down(); else right();
+    const far = pull(done);
+    const need = far || (done.dir === 'up' ? 36 : 0); // nach oben ist am oberen Rand wenig Platz
+    const enough = e.type === 'touchend' && (need ? done.distance >= need : done.distance > size * 0.33 || (!still && done.speed > 0.45 && done.distance > 30));
+    if (!enough) settle(el); else ({ down, right, up })[done.dir]();
   };
   root.addEventListener('touchend', end);
   root.addEventListener('touchcancel', end);

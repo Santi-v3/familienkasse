@@ -391,6 +391,14 @@ export async function init() {
         return !(await r.json()).disable_signup;
       },
     },
+    /** Fragt die KI hinter Einsteins Chat. @returns {Promise<{ message?: object, error?: string }>} */
+    async ask(body) {
+      try { return await call('einstein', body); } catch (e) {
+        // Fehlt die Funktion, scheitert schon die Vorabfrage des Browsers. Eine einfache Anfrage ohne Vorabfrage zeigt den Grund.
+        if (e?.context?.status === 404 || await fetch(`${CONFIG.SUPABASE_URL}/functions/v1/einstein`, { method: 'POST' }).then((r) => r.status === 404, () => false)) return { error: 'einrichten' };
+        throw e;
+      }
+    },
     push: {
       async publicKey() { return (await call('notify', { action: 'key' })).publicKey; },
       send: (kind, messages) => call('notify', { household_id: household.id, kind, messages, contact: location.origin + location.pathname }),

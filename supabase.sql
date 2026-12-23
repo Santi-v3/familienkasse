@@ -615,6 +615,34 @@ exception when others then raise warning 'Die wöchentliche Sicherung konnte nic
 end $$;
 
 -- ---------------------------------------------------------------------------
+-- Einsteins Chat: zählt nur, wie oft jemand am Tag die KI fragt. Fragen und Antworten werden nicht gespeichert.
+-- ---------------------------------------------------------------------------
+create table if not exists public.ai_usage (
+  user_id uuid not null references auth.users(id) on delete cascade,
+  day     date not null default (now() at time zone 'utc')::date,
+  calls   integer not null default 0,
+  primary key (user_id, day)
+);
+alter table public.ai_usage enable row level security;
+revoke all on public.ai_usage from anon, authenticated;
+
+-- Darf die angemeldete Person noch fragen? Nur wer in einer Gruppe ist, höchstens 120 Aufrufe am Tag.
+-- Eine Frage braucht meist zwei bis drei. Der Tag beginnt um 0 Uhr UTC, wie das Kontingent des Anbieters.
+create or replace function public.may_ask()
+returns boolean language plpgsql security definer set search_path = public as $$
+declare n integer; today date := (now() at time zone 'utc')::date;
+begin
+  if auth.uid() is null or not exists (select 1 from public.memberships m join public.households g on g.id = m.household_id
+    where m.user_id = auth.uid() and g.delete_after is null) then return false; end if;
+  delete from public.ai_usage where user_id = auth.uid() and day < today;
+  insert into public.ai_usage as u (user_id, day, calls) values (auth.uid(), today, 1)
+    on conflict (user_id, day) do update set calls = u.calls + 1 returning u.calls into n;
+  return n <= 120;
+end $$;
+revoke all on function public.may_ask() from public, anon;
+grant execute on function public.may_ask() to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- Admin-Dashboard: Auslastung der App, nur Zahlen, nie Inhalte
 -- ---------------------------------------------------------------------------
 -- Wer Admin ist, hängt am Konto und nicht an der E-Mail-Adresse: Adressen werden bei der

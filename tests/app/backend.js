@@ -21,6 +21,23 @@ function shiftToToday(seed) {
   }
   return seed;
 }
+/**
+ * Nachgebaute KI für den Chat: ?ki schlägt nach und antwortet, ?ki=kontingent (limit, stoerung, einrichten …) meldet Fehler.
+ * Ohne ?ki ist die KI nicht eingerichtet, und Einstein antwortet nach festen Regeln.
+ */
+async function ask({ messages }) {
+  const mode = new URL(location.href).searchParams.get('ki');
+  await new Promise((r) => { setTimeout(r, 900); });
+  if (mode === null) return { error: 'einrichten' };
+  if (mode === 'kaputt') throw new Error('kaputt');
+  if (mode) return { error: mode };
+  const found = messages.filter((m) => m.role === 'tool').pop();
+  const question = messages.filter((m) => m.role === 'user').pop().content;
+  if (/Prüfung der App/.test(question) || /erfinde/i.test(question)) return { message: { content: 'Das waren genau 1.234,56 €.' } };
+  if (!found || messages.at(-1).role !== 'tool') return { message: { content: '', tool_calls: [{ id: 'a', type: 'function', function: { name: 'ausgaben', arguments: JSON.stringify({ suche: question.match(/bei (\S+?)[?.!]?$/)?.[1] || '' }) } }] } };
+  const { summe, anzahl } = JSON.parse(found.content);
+  return { message: { content: `Zusammen waren es **${summe}** bei ${anzahl} Ausgaben. Davon hätte ich viele Würstchen bekommen.` } };
+}
 const snapshotOf = (map) => ({ docs: [...map].map(([id, d]) => ({ id, data: () => d })), metadata: { fromCache: false } });
 export async function init() {
   const seed = shiftToToday(await (await fetch('tests/app/data.json')).json());
@@ -61,7 +78,7 @@ export async function init() {
     scan, onStatus() {}, signOut() { location.href = './'; },
     async updateHousehold(fields) { return Object.assign(household, fields); },
     async readHousehold() { return household; },
-    push: null, async setProfile() {}, changePassword: nothing, deleteAccount: nothing,
+    ask, push: null, async setProfile() {}, changePassword: nothing, deleteAccount: nothing,
     inviteLink: () => `${location.origin}/#einladung=BEISPIEL`,
     admin: { // Dashboard zeigen: ?admin in die Adresse
       async check() { return /[?&]admin\b/.test(location.search); },

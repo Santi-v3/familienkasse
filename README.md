@@ -10,6 +10,7 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
   <img src="docs/abrechnung.jpg" width="160" alt="Monatsabrechnung mit Kindergeld">
   <img src="docs/aufteilen.jpg" width="160" alt="Aufteilung nach Anteilen und Artikeln">
   <img src="docs/statistik.jpg" width="160" alt="Statistik zum Blättern">
+  <img src="docs/chat.jpg" width="160" alt="Chat mit Einstein über die Ausgaben">
   <img src="docs/einstellungen.jpg" width="160" alt="Einstellungen mit Profil">
 </p>
 
@@ -22,7 +23,8 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 - **Geldübergabe und Geldeingang:** Geld zurückgeben, oder Geld verrechnen, das bei jemand anderem ankommt (z. B. Kindergeld bei Mama, das dem Kind gehört).
 - **Daueraufträge** mit festem Tag und optionalem Ende. Eine Erhöhung gilt „ab diesem Monat“, frühere Monate bleiben unverändert.
 - **Statistik:** animierter Ring nach Kategorie oder Person und der Verlauf in denselben Farben, für Monat, Jahr oder gesamt. Personen lassen sich an- und abwählen, z. B. nur Mama und Papa zusammen
-- **Einstein**, der Hauskater und das Maskottchen: miaut beim Öffnen (echte Aufnahme), zeigt, was sich seit dem letzten Besuch geändert hat, klatscht zum Öffnen auf den Finger, der den Knopf hält, jubelt, wenn alle Schulden beglichen sind, und erklärt Stand und Statistik in einfachen Sätzen. Tippt man ihn an, redet er weiter, meist über Würstchen. Die Sätze entstehen nach festen Regeln auf dem Gerät, ohne KI-Dienst. In den Einstellungen abschaltbar.
+- **Einstein**, der Hauskater und das Maskottchen: miaut beim Öffnen (echte Aufnahme), zeigt, was sich seit dem letzten Besuch geändert hat, klatscht zum Öffnen auf den Finger, der den Knopf hält, jubelt, wenn alle Schulden beglichen sind, und erklärt Stand und Statistik in einfachen Sätzen. Tippt man ihn an, redet er weiter, meist über Würstchen. Diese Sätze entstehen nach festen Regeln auf dem Gerät. In den Einstellungen abschaltbar.
+- **Einstein fragen:** Von oben nach unten ziehen, und der Chat ist da: „Wie viel haben wir im Oktober für Essen gehen ausgegeben?“, „Was schulde ich Papa?“, „Wie scanne ich einen Bon?“ Eine kostenlose KI versteht die Frage und schlägt mit Werkzeugen nach, die nur lesen können. Neue Einträge kennt er sofort. Ohne Internet oder ohne KI antworten feste Regeln.
 - **Begleichen:** den letzten Monat, alles bis heute oder einen freien Zeitraum abrechnen und alle Zahlungen mit einem Tipp eintragen. Wer den Oktober erst im November bezahlt, startet trotzdem bei null in den November. Auf Wunsch erinnert die App an einem festen Tag im Monat.
 - **Übliche Anteile:** Wer z. B. für ein Kind mitzahlt, bekommt in jeder neuen Ausgabe von selbst zwei Anteile.
 - **Mitteilungen** aufs Handy, wenn einen ein neuer Eintrag betrifft, und Erinnerungen an offene Beträge
@@ -42,6 +44,7 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 | Oberfläche | HTML, CSS und JavaScript-Module ohne Framework und ohne Build-Schritt. Eigenes Designsystem nach Apples Human Interface Guidelines, als PWA installierbar |
 | Daten & Login | [Supabase](https://supabase.com): PostgreSQL mit Row Level Security, Auth, Realtime und Storage |
 | Bon-Scan | [Tesseract.js](https://tesseract.projectnaptha.com/) (OCR im Browser) und ein eigener Parser für deutsche Kassenbons |
+| Einsteins Chat | Offenes KI-Modell über [Cloudflare Workers AI](https://developers.cloudflare.com/workers-ai/) im Gratis-Kontingent, angebunden über eine Supabase Edge Function |
 | Qualität | Unit-Tests mit `node:test`, ESLint, GitHub Actions |
 | Hosting | GitHub Pages (kostenlos). Ein geplanter Workflow hält das kostenlose Supabase-Projekt aktiv. |
 
@@ -62,7 +65,8 @@ js/
   settlement.js Monat oder Zeitraum begleichen, Abrechnungstag
   ui.js         iOS-Bausteine: Sheet, Alert, Action Sheet, Toast
   greeting.js   Begrüßung: Miauen, Neuigkeiten    story.js      was neu ist, seit man weg war
-  talk.js       Einstein antippen: er redet      swipe.js      Wischgesten (schließen, zurück)
+  talk.js       Einstein antippen: er redet      swipe.js      Wischgesten (schließen, zurück, Chat)
+  chat.js       Einsteins Chat
   clap.js       Knopf halten: er klatscht ab     cheer.js      alle quitt: er jubelt
   gate.js       Anmelden, Einladung annehmen
   backend.js    Supabase: Start, Gruppen, Daten, Fotos
@@ -73,6 +77,10 @@ js/
   scanimage.js  Bon-Foto aufbereiten  | getestet
   guess.js      Kategorie erraten     |
   einstein.js   Sätze von Einstein    |
+  ai.js         Gespräch mit der KI   |
+  lookup.js     Werkzeuge der KI      |
+  answers.js    Antworten ohne KI     |
+  help.js       was die App kann      |
   limits.js     Auslastung, Grenzen   |
   store.js      Cache, Warteschlange /
   ring.js       Ring: oben rechnen (getestet), unten zeichnen und animieren
@@ -80,6 +88,7 @@ js/
 supabase.sql    Tabellen, Zugriffsregeln (RLS), Funktionen
 supabase/functions/notify/   Versand der Mitteilungen (Web Push ohne Bibliotheken)
 supabase/functions/cleanup/  löscht Gruppen nach 7 Tagen endgültig, samt Fotos
+supabase/functions/einstein/ verbindet den Chat mit der KI, ohne etwas zu speichern
 supabase/functions/reset-link/  Link für vergessene Passwörter
 tools/          erzeugt Maskottchen, App-Symbole und Anleitungsvideo
 tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291; app/ startet die App mit erfundener Familie
@@ -90,6 +99,7 @@ tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291; app/ startet d
 - **Beträge in Cent:** Alle Beträge sind ganze Cent, so entstehen keine Rundungsfehler durch Kommazahlen. Aufgeteilt wird nach dem Verfahren des größten Rests (Hare-Niemeyer). Dadurch ergeben die Anteile immer exakt den Gesamtbetrag.
 - **Artikel-Aufteilung:** Gerundet wird erst am Ende. Die Differenz zwischen Artikelsumme und Bon-Betrag, etwa durch Rabatt oder Pfand, wird anteilig verteilt.
 - **Abrechnung nach Zeitraum:** Eine Zahlung aus einer Abrechnung merkt sich, wofür sie ist, und zählt zu diesem Zeitraum. Spätere Zahlungen ohne Abrechnung tilgen zuerst alte Schulden. Die Kennung ist auf jedem Gerät dieselbe: Tippen zwei gleichzeitig, entsteht nichts doppelt.
+- **Eine KI, die nicht rechnet:** Sie bekommt keinen Zugriff auf die Datenbank, sondern sechs Werkzeuge, die auf dem Gerät nachschlagen und mit denselben Funktionen rechnen wie der Rest der App. Danach prüft die App, ob jeder Betrag der Antwort aus der Kasse stammt. Wenn nicht, muss die KI noch einmal nachsehen, und bleibt sie dabei, steht ein Hinweis darunter. Ein Werkzeug zum Ändern gibt es nicht, darum richtet auch ein Eintrag mit versteckten Anweisungen nichts an.
 - **Schlecht lesbare Bons:** Das Foto wird aufbereitet und, wenn nötig, gedreht mehrfach gelesen. Ist die Summe nicht sicher lesbar, bleibt der Betrag leer, statt falsch dazustehen.
 - **Daueraufträge ohne Server-Job:** Jede Wiederholung hat eine feste ID (`<Vorlage>~<JJJJ-MM>`) und wird nur angelegt, wenn es sie noch nicht gibt. Zwei Geräte gleichzeitig erzeugen deshalb keine Duplikate.
 - **Nichts geht verloren:** Änderungen erscheinen sofort. Ohne Internet warten sie in einer Warteschlange, die einen Neustart übersteht. Lehnt der Server etwas ab, wird es zurückgenommen und gemeldet, nicht endlos wiederholt.
@@ -107,11 +117,16 @@ tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291; app/ startet d
 6. **Mitteilungen einrichten** (optional): Unter *Edge Functions* auf *Deploy a new function → Via Editor*, als Namen `notify` eingeben, den Inhalt von [`supabase/functions/notify/index.ts`](supabase/functions/notify/index.ts) einfügen und *Deploy* drücken. Die Schlüssel erzeugt die Funktion selbst. Auf dem iPhone klappt es ab iOS 16.4 in der App vom Home-Bildschirm. Für die Erinnerung am Abrechnungstag in den Einstellungen der Funktion *Verify JWT* ausschalten (sie prüft jeden Aufruf selbst) und im *SQL Editor* einmal ausführen: `select public.schedule_reminders('https://DEIN-PROJEKT.supabase.co');`
 7. **Passwort-Hilfe einrichten** (optional): Genauso die Funktion `reset-link` anlegen, mit dem Inhalt von [`supabase/functions/reset-link/index.ts`](supabase/functions/reset-link/index.ts). Der Gratis-Mailversand von Supabase erreicht nur Teammitglieder. Hat jemand das Passwort vergessen, erstellt der Admin damit im Dashboard einen Link und verschickt ihn selbst.
 8. **Aufräumen einrichten:** Ebenso die Funktion `cleanup` anlegen, mit dem Inhalt von [`supabase/functions/cleanup/index.ts`](supabase/functions/cleanup/index.ts), und in ihren Einstellungen *Verify JWT* ausschalten (sie prüft den Aufruf selbst). Dann im *SQL Editor*: `select public.schedule_cleanup('https://DEIN-PROJEKT.supabase.co');`. Sie löscht Gruppen samt Fotos endgültig, wenn die 7 Tage zum Zurückholen vorbei sind.
-9. **Familie einladen:**
+9. **Einsteins Chat einrichten** (optional, kostenlos): Ohne diesen Schritt antwortet Einstein nach festen Regeln.
+   - Bei [Cloudflare](https://dash.cloudflare.com/sign-up) ein kostenloses Konto anlegen. Dort *Workers AI → Use REST API* öffnen, *Create a Workers AI API Token* wählen und den Schlüssel sowie die *Account ID* kopieren.
+   - In Supabase die Funktion `einstein` anlegen, mit dem Inhalt von [`supabase/functions/einstein/index.ts`](supabase/functions/einstein/index.ts).
+   - Unter *Edge Functions → Secrets* beides eintragen: `CLOUDFLARE_API_TOKEN` und `CLOUDFLARE_ACCOUNT_ID`.
+   - Gratis sind 10.000 „Neurons“ am Tag. Sind sie aufgebraucht, lehnt Cloudflare im Gratis-Tarif weitere Fragen bis zum nächsten Tag ab, statt etwas zu berechnen. Laut [Cloudflare](https://developers.cloudflare.com/workers-ai/platform/data-usage/) werden die Inhalte nicht zum Trainieren verwendet und nach der Antwort nicht aufbewahrt.
+10. **Familie einladen:**
    - Konto erstellen und eine Gruppe anlegen.
    - Im Tab *Gruppe* auf *Mitglied einladen* tippen und den Link verschicken.
    - Wenn alle dabei sind, die Registrierung in Supabase schließen: *Allow new users to sign up* ausschalten.
-10. **Admin-Dashboard (optional):** Nach dem Erstellen des eigenen Kontos im *SQL Editor* ausführen: `insert into public.admins select id from auth.users where email = 'DEINE ADRESSE';`. Danach steht es unten in den Einstellungen, nur bei diesem Konto.
+11. **Admin-Dashboard (optional):** Nach dem Erstellen des eigenen Kontos im *SQL Editor* ausführen: `insert into public.admins select id from auth.users where email = 'DEINE ADRESSE';`. Danach steht es unten in den Einstellungen, nur bei diesem Konto.
 
 ## Entwickeln
 

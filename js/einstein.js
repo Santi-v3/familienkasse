@@ -1,6 +1,6 @@
 /* Einstein, die Hauskatze: Was sagt er zu Stand und Statistik?
-   Feste Regeln statt KI-Dienst, darum kostenlos, offline und ohne dass Daten das Gerät
-   verlassen. Pures Modul: bekommt Zahlen, liefert Text. */
+   Feste Regeln statt KI, darum offline und ohne dass Daten das Gerät verlassen
+   (die KI steckt nur im Chat, siehe chat.js). Pures Modul: bekommt Zahlen, liefert Text. */
 import { addMonths, monthOf } from './series.js';
 
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -124,6 +124,7 @@ export const SAYINGS = [
   'Ich hab dich lieb. Und jetzt Futter.',
   'Montag? Kenn ich nicht. Ich schlafe jeden Tag aus.',
   'Tipp mich ruhig weiter an. Davon gibt’s aber auch kein Essen.',
+  'Zieh oben mit dem Finger nach unten. Dann kannst du mich alles fragen.',
 ];
 /**
  * Gibt eine Funktion zurück, die abwechselnd einen Spruch und etwas Wahres liefert.

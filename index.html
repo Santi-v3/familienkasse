@@ -80,7 +80,9 @@
 <body class="locked">
   <header class="nav" id="nav">
     <div class="nav-bar">
-      <div class="nav-side"></div>
+      <div class="nav-side">
+        <button class="ask-cat" id="navChat" data-act="chat" aria-label="Einstein fragen" hidden><img src="icons/icon-192.png" width="32" height="32" alt=""><span>Frag mich</span></button>
+      </div>
       <h1 class="nav-title" id="navTitle">Übersicht</h1>
       <div class="nav-side right">
         <button class="nav-btn" id="navAdd" data-act="new-entry" aria-label="Neuer Eintrag" hidden>
@@ -89,6 +91,8 @@
       </div>
     </div>
   </header>
+
+  <div class="peek" id="peek" aria-hidden="true"><span class="face"><img src="icons/icon-192.png" alt=""><img src="media/einstein-spricht.png" alt=""></span><b></b></div>
 
   <main class="page">
     <p class="note-bar" id="note" role="status" hidden></p>
@@ -144,6 +148,7 @@
   <div class="rescue" id="rescue" hidden><h2>Die App konnte nicht starten</h2><p>Deine Daten sind sicher. Meist hilft es, neu zu laden.</p><button class="btn primary" onclick="fkRescue()">Neu laden</button></div>
   <div class="gate" id="gate" hidden></div>
   <dialog class="sheet" id="sheet" aria-modal="true"></dialog>
+  <dialog class="chat" id="chat" aria-labelledby="chatTitle"></dialog>
   <dialog class="alert" id="alert"></dialog>
   <dialog class="actsheet" id="actsheet"></dialog>
   <dialog class="lightbox" id="lightbox"><button type="button">Fertig</button><img alt="Foto"></dialog>

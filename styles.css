@@ -663,3 +663,58 @@ body:has(> .cheer) .toast { visibility: hidden; } /* er soll frei zu sehen sein 
 .ad-state::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--label3); }
 .ad-state.good::before { background: #34c759; } .ad-state.soon::before { background: #ff9500; } .ad-state.now::before { background: var(--red); }
 a.cell { color: inherit; text-decoration: none; }
+
+/* ---------- Einsteins Chat ---------- */
+.face { position: relative; display: block; flex: none; width: 3rem; height: 3rem; border-radius: 50%; overflow: hidden; }
+.face img { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-user-drag: none; pointer-events: none; -webkit-touch-callout: none; }
+.face img + img, .face.open img:first-child { visibility: hidden; }
+.face.open img + img { visibility: visible; }
+.ask-cat { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-left: 8px; color: var(--tint); font-size: .94rem; font-weight: 500; white-space: nowrap; }
+.ask-cat img { flex: none; width: 2rem; height: 2rem; border-radius: 50%; pointer-events: none; -webkit-touch-callout: none; }
+.ask-cat:active { opacity: .4; }
+.nav.compact .ask-cat span { display: none; }
+
+/* Beim Herunterziehen schaut er von oben herein */
+.peek { --peek: 7.6rem; position: fixed; z-index: 30; left: 50%; top: calc(-1 * var(--peek) - 12px); height: var(--peek); width: 11rem; margin-left: -5.5rem; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; padding-bottom: 10px;
+  border-radius: 0 0 1.6rem 1.6rem; background: var(--cell); box-shadow: var(--shadow); pointer-events: none; visibility: hidden; }
+.peek[style*=translate] { visibility: visible; }
+.peek .face { width: 4rem; height: 4rem; }
+.peek b { font-size: .85rem; font-weight: 600; color: var(--label2); }
+.peek b::before { content: "Weiter ziehen"; }
+.peek.far b { color: var(--tint); } .peek.far b::before { content: "Loslassen"; }
+.peek.far img:first-child { visibility: hidden; } .peek.far img + img { visibility: visible; }
+
+.chat { position: fixed; inset: var(--top, 0) 0 auto; width: 100%; height: var(--h, 100dvh); margin: 0; background: light-dark(#f2f2f7, #1c1c1e); overflow: hidden; flex-direction: column; --cell: light-dark(#fff, #2c2c2e); }
+.chat[open] { display: flex; animation: down .34s cubic-bezier(.2, .9, .3, 1); }
+@keyframes down { from { transform: translateY(-100%); } }
+.chat-nav { touch-action: none; flex: none; display: flex; align-items: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 8px) 8px 10px 16px; box-shadow: 0 .5px 0 var(--sep); }
+.chat-nav > div { flex: 1; }
+.chat-nav h2 { font-size: 1.1rem; font-weight: 700; outline: none; }
+.chat-nav p { color: var(--label2); font-size: .8rem; }
+.chat-log { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.chat-log > :first-child { margin-top: auto; } /* wenig Text sitzt unten, nah am Daumen */
+.said { align-self: flex-start; max-width: 86%; }
+.said p { padding: 11px 15px; border-radius: 20px 20px 20px 6px; background: var(--cell); line-height: 1.4; white-space: pre-line; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.said.mine { align-self: flex-end; }
+.said.mine p { border-radius: 20px 20px 6px; background: light-dark(#0068d9, #0a6cdc); color: #fff; }
+.said small { display: flex; gap: 6px; margin: 6px 4px 0; color: var(--label2); font-size: .8rem; line-height: 1.35; }
+.said small svg { flex: none; width: 1.05rem; height: 1.05rem; }
+.said .unsaid { visibility: hidden; }
+.wait p { display: flex; gap: 6px; padding: 17px 16px; }
+.wait i { width: 8px; height: 8px; border-radius: 50%; background: var(--label2); animation: wait 1.2s infinite ease-in-out; }
+.wait i:nth-child(2) { animation-delay: .15s; } .wait i:nth-child(3) { animation-delay: .3s; }
+@keyframes wait { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; transform: translateY(-4px); } }
+.chat-tips { flex: none; display: flex; gap: 8px; padding: 4px 16px 10px; overflow-x: auto; scrollbar-width: none; }
+.chat-tips::-webkit-scrollbar { display: none; }
+.chat-tips:empty { display: none; }
+.chat-tips.first { flex-wrap: wrap; }
+.chat-tips .chip { min-height: 2.5rem; padding: 8px 15px; background: var(--cell); color: var(--tint); text-align: left; }
+.chat-form { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 12px calc(12px + env(safe-area-inset-bottom)) 16px; }
+.typing .chat-form { padding-bottom: 8px; }
+.typing .chat-tips.first { flex-wrap: nowrap; }
+.chat-form input { flex: 1; min-height: 2.75rem; padding: 0 16px; border: .5px solid var(--sep); border-radius: 1.4rem; background: var(--cell); font-size: 1rem; outline: none; }
+.chat-form button { flex: none; width: 2.75rem; height: 2.75rem; border-radius: 50%; background: var(--tint); color: #fff; display: grid; place-items: center; }
+.chat-form button svg { width: 1.45rem; height: 1.45rem; stroke-width: 2.4; }
+.chat-form button:active { opacity: .5; }
+@media (min-width: 700px) { .chat { width: 600px; height: min(780px, var(--h, 92dvh)); margin: 0 auto; border-radius: 0 0 22px 22px; box-shadow: var(--shadow); } .chat-nav { padding-inline: 20px 12px; } }
+@media (max-height: 620px) { .chat-tips.first { flex-wrap: nowrap; } }
