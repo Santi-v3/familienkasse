@@ -48,7 +48,8 @@ export async function init() {
   };
   const household = { id: 'demo', name: 'Familie Beispiel', created_by: 'demo-user', settings: {} };
   const nothing = async () => {};
-  const group = Object.fromEntries(['open', 'create', 'join', 'leave', 'delete', 'renewLink'].map((k) => [k, nothing]));
+  const group = Object.fromEntries(['open', 'create', 'join', 'leave', 'delete', 'renewLink', 'restore'].map((k) => [k, nothing]));
+  group.deleted = async () => [{ id: 'alt', name: 'Urlaub Italien', delete_after: new Date(Date.now() + 5.5 * 864e5).toISOString() }];
   const blobs = new Map();
   new MutationObserver(() => {
     for (const img of document.querySelectorAll('img[data-photo]')) { const u = blobs.get(img.dataset.photo); if (u && img.getAttribute('src') !== u) img.src = u; }
@@ -64,7 +65,7 @@ export async function init() {
     inviteLink: () => `${location.origin}/#einladung=BEISPIEL`,
     admin: { // Dashboard zeigen: ?admin in die Adresse
       async check() { return /[?&]admin\b/.test(location.search); },
-      async stats() { return { dbBytes: 31e6, fileBytes: 48e6, fileBytes30: 6e6, files: 210, users: 4, active30: 4, groups: 1, entries: 260, devices: 5, reports: 1, crashes7: 0 }; },
+      async stats() { return { dbBytes: 31e6, fileBytes: 48e6, fileBytes30: 6e6, files: 210, users: 4, active30: 4, groups: 1, entries: 260, devices: 5, reports: 1, crashes7: 0, backupAt: new Date(Date.now() - 2 * 864e5).toISOString() }; },
       async signupOpen() { return true; },
       async resetLink(email) { return email.startsWith('oma') ? `${location.origin}/#passwort=BEISPIEL123` : ''; },
     },

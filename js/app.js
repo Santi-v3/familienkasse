@@ -2,7 +2,7 @@
 import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, uid as newUid, store, MEMBER_COLORS } from './util.js';
 import { state, setPref, onChange, changed, member, memberName, me, hasAccount, isOwner, allEntries, currentBalances, isIncome, groupName } from './state.js';
 import { addMonths } from './series.js';
-import { overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard, myBalance } from './views.js';
+import { deletedGroups, overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard, myBalance } from './views.js';
 import { reset, slideBack, slideOut, swipe } from './swipe.js';
 import { statsView, statsMonth, statsDrawn, statsPeople, toggleStatsPerson } from './stats.js';
 import { openEditor, saveEditor, editorDraft, editorIsOpen } from './editor.js';
@@ -177,6 +177,7 @@ const actions = {
   'open-group': async (el) => { if (el.dataset.id === state.household.id) closeSheet(); else if (await allSaved('Das wird nachgereicht, sobald du diese Gruppe mit Internet wieder öffnest.', 'Wechseln')) state.backend.group.open(el.dataset.id); },
   'create-group': createGroup,
   'open-invite': openInvite,
+  'restore-group': restoreGroup,
   'leave-group': leaveGroup,
   'delete-group': deleteGroup,
   'renew-link': renewLink,
@@ -283,8 +284,17 @@ function switchGroup() {
       ${state.backend.groups.map((g) => `<button class="cell" data-act="open-group" data-id="${esc(g.id)}"><span class="cell-main"><span class="cell-title">${esc(g.id === state.household.id ? state.household.name : g.name)}</span></span>${g.id === state.household.id ? `<span class="current">${icon('check')}</span>` : chevron()}</button>`).join('')}
       <button class="cell action" data-act="create-group">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Neue Gruppe</span></span></button>
       <button class="cell action" data-act="open-invite">${icon('inbox')}<span class="cell-main"><span class="cell-title">Einladungslink einfügen</span></span></button>
-    </div><p class="section-foot">Jede Gruppe hat eigene Mitglieder, Einträge und Kontostände, z. B. Familie, WG oder Freunde.</p></div>`,
+    </div><p class="section-foot">Jede Gruppe hat eigene Mitglieder, Einträge und Kontostände, z. B. Familie, WG oder Freunde.</p></div>${deletedGroups()}`,
   });
+  loadDeleted();
+}
+/** Offline fehlt nur die Liste. */
+function loadDeleted() {
+  state.backend.group.deleted().then((list) => { state.deleted = list; changed(); refreshSheet(); }, () => {});
+}
+async function restoreGroup(el) {
+  const g = state.deleted.find((x) => x.id === el.dataset.id);
+  if (g && await confirmBox(`„${g.name}“ zurückholen?`, 'Alle Mitglieder sehen die Gruppe dann wieder, mit allen Einträgen und Fotos.', 'Zurückholen')) await inGroup('restore', g.id);
 }
 async function createGroup() {
   const name = await promptBox('Neue Gruppe', '', 'Anlegen', 'z. B. WG oder Freunde');
@@ -296,13 +306,13 @@ async function openInvite() {
 }
 async function leaveGroup() {
   const others = state.members.filter((m) => hasAccount(m) && m.userId !== state.uid).length;
-  const text = others ? `${openAmount(me()?.id)}Du siehst die Gruppe danach nicht mehr. Deine Einträge bleiben für die anderen erhalten.${isOwner() ? ' Die Gruppe verwaltet dann jemand anderes.' : ''}` : 'Außer dir hat hier niemand ein Konto. Die Gruppe wird mit allen Einträgen gelöscht.';
+  const text = others ? `${openAmount(me()?.id)}Du siehst die Gruppe danach nicht mehr. Deine Einträge bleiben für die anderen erhalten.${isOwner() ? ' Die Gruppe verwaltet dann jemand anderes.' : ''}` : 'Außer dir hat hier niemand ein Konto. Die Gruppe wird darum gelöscht. Du kannst sie 7 Tage lang zurückholen.';
   if (await confirmBox('Gruppe verlassen?', text, 'Verlassen', true)) await inGroup('leave');
 }
 async function deleteGroup() {
   const n = allEntries().length;
   const others = state.members.filter((m) => hasAccount(m) && m.userId !== state.uid).length;
-  const text = `${n ? `${n === 1 ? 'Der Eintrag wird' : `Alle ${n} Einträge und ihre Fotos werden`} endgültig gelöscht${others ? `, auch für ${others === 1 ? 'das andere Mitglied' : `die ${others} anderen Mitglieder`}` : ''}.` : 'Das lässt sich nicht rückgängig machen.'} Dein Konto und dein Profil bleiben.`;
+  const text = `${n ? `${n === 1 ? 'Der Eintrag wird' : `Alle ${n} Einträge und ihre Fotos werden`} gelöscht${others ? `, auch für ${others === 1 ? 'das andere Mitglied' : `die ${others} anderen Mitglieder`}` : ''}. ` : ''}Du kannst die Gruppe 7 Tage lang zurückholen. Danach ist sie endgültig weg. Dein Konto und dein Profil bleiben.`;
   if (await confirmBox(`„${state.household.name}“ löschen?`, text, 'Löschen', true)) await inGroup('delete');
 }
 async function renewLink() {
@@ -425,6 +435,7 @@ async function start() {
   }
   changed();
   if (backend.notice) toast(`${backend.notice}${state.household ? ` Du siehst jetzt „${state.household.name}“.` : ''}`);
+  if (!state.household) loadDeleted();
   refreshPush();
   if (canPush() && Notification.permission === 'granted') syncPushPrefs().catch(() => {}); // Gerät dem angemeldeten Konto zuordnen
   backend.admin?.check().then((yes) => { state.isAdmin = yes === true; changed(); }, () => {}); // offline: kein Dashboard

@@ -43,6 +43,7 @@ export function friendly(e) {
   if (/rate limit|too many/i.test(m)) return 'Zu viele Versuche. Bitte ein paar Minuten warten.';
   if (isOffline(e)) return 'Keine Verbindung. Bitte Internet prüfen.';
   if (/invite/i.test(m)) return 'Diese Einladung gilt nicht mehr.';
+  if (/group is gone/i.test(m)) return 'Diese Gruppe lässt sich nicht mehr zurückholen.';
   return m || 'Etwas ist schiefgelaufen.';
 }
 

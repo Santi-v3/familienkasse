@@ -3,7 +3,7 @@ import { esc, icon } from './util.js';
 import { state } from './state.js';
 import { openSheet, refreshSheet, sheetOpen, alertBox, toast, share } from './ui.js';
 import { errorText } from './data.js';
-import { LIMITS, fill, keepAlive, lasts, runState, size, todo } from './limits.js';
+import { LIMITS, backup, fill, keepAlive, lasts, runState, size, todo } from './limits.js';
 
 const REPO = 'Santi-v3/familienkasse';
 const LINKS = {
@@ -101,8 +101,8 @@ function body() {
     'GitHub Actions und die Webseite kosten nichts, solange das Projekt öffentlich ist.')}
     ${section('Betrieb', (s ? row('Offene Meldungen', s.reports) + row('Abstürze', s.crashes7, 'letzte 7 Tage') + row('Gruppen', s.groups) + row('Aktive Konten', `${s.active30} von ${LIMITS.users.toLocaleString('de-DE')}`, 'letzte 30 Tage') : missing)
       + (signupOpen === undefined ? '' : row('Registrierung', badge(signupOpen ? { text: 'offen', level: 'soon' } : { text: 'geschlossen', level: 'good' }), signupOpen ? 'Schließen, sobald alle dabei sind' : ''))
-      + row('Automatische Sicherung', 'keine', 'nur mit Supabase Pro'),
-    'Zur Sicherheit ab und zu in den Einstellungen „Als Tabelle exportieren“.')}
+      + (s ? row('Automatische Sicherung', badge(backup(s.backupAt)), when(s.backupAt) || 'jede Woche') : ''),
+    'Gesichert wird jede Woche, was neu oder geändert ist, ohne Fotos. Die Sicherung liegt in derselben Datenbank. Eine Kopie außerhalb bekommst du mit „Als Tabelle exportieren“ in den Einstellungen.')}
     ${section('Hilfe für andere', `<button class="cell" data-act="admin-reset"><span class="cell-main"><span class="cell-title">Passwort zurücksetzen</span><span class="cell-sub">Link erstellen und verschicken</span></span>${icon('chevron', 'chev')}</button>`, 'Für alle, die ihr Passwort vergessen haben. Du siehst das Passwort dabei nicht.')}
     ${section('Direkt beim Anbieter', link('Datenverkehr', 'Supabase, 5 GB im Monat frei', LINKS.usage) + link('Tarif und Rechnungen', 'Supabase', LINKS.billing) + link('Alle Abläufe', 'GitHub Actions', LINKS.actions),
     `Datenverkehr und Rechnungen kann die App nicht selbst abfragen. Die 0 € gelten, weil Supabase und GitHub im Gratis-Tarif laufen. Tarif und Grenzen geprüft am ${LIMITS.checked}.`)}`;

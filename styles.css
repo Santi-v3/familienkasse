@@ -424,6 +424,7 @@ button.hero:active { background: var(--pressed); }
 .link { color: var(--tint); }
 .section-foot { color: var(--label2); font-size: .82rem; margin: 8px 16px 0; line-height: 1.4; }
 .section-foot.neg { color: var(--neg); }
+.cell-value.tint { color: var(--tint); }
 .center { text-align: center; }
 .badge { font-size: .8rem; font-weight: 600; background: var(--fill); color: var(--label2); border-radius: 7px; padding: 3px 9px; white-space: nowrap; }
 .badge.tint { background: var(--tint-soft); color: var(--tint); }

@@ -66,7 +66,8 @@ function connect(store, householdId) {
   const apply = (row, doc) => { if (row?.household_id === householdId) store.apply(row.col, row.id, doc); };
   const filter = `household_id=eq.${householdId}`;
   let live = false;
-  sb.channel(`docs-${householdId}`)
+  const channel = sb.channel(`docs-${householdId}`)
+    .on('broadcast', { event: 'geloescht' }, () => store.load())
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'docs', filter }, (p) => apply(p.new, p.new.data))
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'docs', filter }, (p) => apply(p.new, p.new.data))
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'docs' }, (p) => apply(p.old, null))
@@ -76,6 +77,7 @@ function connect(store, householdId) {
   addEventListener('online', () => store.load());
   // Solange die Live-Verbindung steht, reicht ein seltener Abgleich; das spart Datenvolumen
   setInterval(() => { if (visible() && (store.pendingCount || store.isStale(live ? 290000 : 50000))) store.load(); }, 60000);
+  return channel;
 }
 
 /* =========================================================================
@@ -115,17 +117,6 @@ function createPhotoStore(folder, own) {
       return { id: path };
     },
     async delete(id) { const { error } = await bucket().remove([id]); if (error) throw error; },
-    /** Alle Belege einer Gruppe löschen, bevor die Gruppe selbst gelöscht wird. */
-    async clear(group, keep) {
-      for (let offset = 0; ;) {
-        const { data, error } = await bucket().list(group, { limit: 100, offset });
-        if (error) throw error;
-        const paths = (data || []).map((f) => `${group}/${f.name}`).filter((p) => !keep.includes(p));
-        if (paths.length) { const r = await bucket().remove(paths); if (r.error) throw r.error; }
-        if ((data || []).length < 100) return;
-        offset += data.length - paths.length;
-      }
-    },
   };
 }
 
@@ -292,7 +283,7 @@ export async function init() {
     onStatus: (t) => statusFn(t), onError: (e) => errorFn(e), onFresh: () => freshFn(),
   });
   await store.start();
-  if (household) connect(store, household.id);
+  const channel = household && connect(store, household.id);
   started = true;
   const leave = async () => { leaving = true; local.set('fk-last', 'null'); local.set('fk-name', ''); await clearCache(); };
   /** Andere Gruppe öffnen: neu starten, so bleiben die Daten der Gruppen sauber getrennt. */
@@ -308,10 +299,6 @@ export async function init() {
     open(groups[0]?.id || '');
   };
   const assets = createPhotoStore(household?.id, `konto/${user.id}`);
-  /** Belege einer Gruppe löschen. Klappt das nicht, soll die Gruppe trotzdem gelöscht werden können. */
-  const clearPhotos = (id) => assets.clear(id, [profile.photo]).catch((e) => console.error(e));
-  /** Hat außer mir niemand ein Konto in der Gruppe? Dann wird sie beim Verlassen gelöscht. */
-  const alone = async (id) => (await run(sb.from('memberships').select('user_id').eq('household_id', id))).length === 1;
   let notice = '';
   try { notice = sessionStorage.getItem(NOTICE) || ''; sessionStorage.removeItem(NOTICE); } catch { /* egal */ }
   return {
@@ -354,15 +341,17 @@ export async function init() {
       },
       /** @param {string} [userId]  fremdes Konto entfernen; ohne Angabe selbst verlassen */
       async leave(userId) {
-        if (!userId && await alone(household.id)) await clearPhotos(household.id);
         await run(sb.rpc('leave_group', { p_household: household.id, p_user: userId || null }));
         if (!userId) await gone(`Du hast „${household.name}“ verlassen.`);
       },
       async delete() {
-        await clearPhotos(household.id);
         await run(sb.rpc('delete_group', { p_household: household.id }));
+        await withTimeout(channel.send({ type: 'broadcast', event: 'geloescht', payload: {} }), 2000).catch(() => {}); // die anderen merken es sonst erst beim nächsten Abgleich
         await gone(`„${household.name}“ ist gelöscht.`);
       },
+      /** Gelöschte Gruppen, die sich noch zurückholen lassen. @returns {Promise<{ id: string, name: string, delete_after: string }[]>} */
+      deleted: () => run(sb.rpc('deleted_groups')),
+      async restore(id) { await run(sb.rpc('restore_group', { p_household: id })); open(id); },
       renewLink: () => run(sb.rpc('reset_code', { p_household: household.id })),
     },
     inviteLink: (h) => inviteLink(h.invite_code),
@@ -374,7 +363,6 @@ export async function init() {
     },
     async changePassword(password) { const { error } = await sb.auth.updateUser({ password }); if (error) throw new Error(friendly(error)); },
     async deleteAccount() {
-      for (const g of groups) if (await alone(g.id)) await clearPhotos(g.id);
       if (profile.photo) await assets.delete(profile.photo).catch(() => {});
       const { error } = await sb.rpc('delete_account');
       if (error) throw error;

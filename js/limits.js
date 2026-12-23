@@ -39,12 +39,17 @@ export function keepAlive(workflow, run, now = Date.now()) {
   if (last.level === 'now' || !run) return last;
   return now - Date.parse(run.updated_at) > 6 * DAY ? { text: 'überfällig', level: 'soon' } : last;
 }
+/** Die Datenbank sichert sich jeden Sonntag selbst. @param {string|null} at  letzte Sicherung */
+export function backup(at, now = Date.now()) {
+  if (!at) return { text: 'noch keine', level: 'soon' };
+  return now - Date.parse(at) > 8 * DAY ? { text: 'überfällig', level: 'soon' } : { text: 'in Ordnung', level: 'good' };
+}
 
 /**
  * Was ist zu tun? Das Dringendste zuerst.
  * @param {{ stats?: object, github?: object, signupOpen?: boolean }} d  fehlende Teile ließen sich nicht laden
  */
-export function todo({ stats, github }) {
+export function todo({ stats, github }, now = Date.now()) {
   const list = [];
   const add = (level, text) => list.push({ level, text });
   if (stats) {
@@ -52,6 +57,8 @@ export function todo({ stats, github }) {
     full('Datenbank', stats.dbBytes, LIMITS.db, 'Ist sie ganz voll, lässt sich nichts mehr eintragen.');
     full('Foto-Speicher', stats.fileBytes, LIMITS.files, 'Alte Fotos löschen oder aufstocken.');
     full('Konten', stats.active30, LIMITS.users, 'Zeit zum Aufstocken.');
+    if (backup(stats.backupAt, now).level !== 'good') add('soon', 'Die wöchentliche Sicherung ist nicht gelaufen.');
+    if (stats.overdue > 0) add('soon', 'Gelöschte Gruppen werden nicht aufgeräumt. Prüfe die Funktion „cleanup“ in Supabase.');
     if (stats.crashes7 > 0) add('soon', `${stats.crashes7} ${stats.crashes7 === 1 ? 'Absturz' : 'Abstürze'} in den letzten 7 Tagen.`);
   }
   if (github) {

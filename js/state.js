@@ -4,6 +4,7 @@ import { balances, settleUp, directDebts } from './money.js';
 import { peopleIn } from './series.js';
 
 export const state = {
+  deleted: [], // zuletzt gelöschte Gruppen, die sich noch zurückholen lassen
   members: [],
   groups: [],             // Anlässe wie „Urlaub 2027“ (heißen in der Datenbank groups)
   expenses: [],           // roh aus der Datenbank, inkl. verborgener Vorlagen

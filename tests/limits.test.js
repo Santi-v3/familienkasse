@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMITS, fill, keepAlive, lasts, runState, size, todo } from '../js/limits.js';
+import { LIMITS, backup, fill, keepAlive, lasts, runState, size, todo } from '../js/limits.js';
 
-const ok = { dbBytes: 28e6, fileBytes: 35e3, fileBytes30: 35e3, active30: 1, crashes7: 0 };
+const ok = { dbBytes: 28e6, fileBytes: 35e3, fileBytes30: 35e3, active30: 1, crashes7: 0, backupAt: new Date().toISOString() };
 const fine = { text: 'in Ordnung', level: 'good' };
 const github = { bytes: 8e6, pages: fine, tests: fine, awake: fine };
 
@@ -39,6 +39,14 @@ test('GitHub-Abläufe', () => {
   assert.equal(keepAlive({ state: 'active' }, run('2026-12-10T06:17:00Z'), now).text, 'überfällig');
   assert.equal(keepAlive({ state: 'disabled_inactivity' }, run('2026-12-21T06:17:00Z'), now).level, 'now');
   assert.equal(keepAlive({ state: 'active' }, undefined, now).level, '');
+});
+test('Wöchentliche Sicherung', () => {
+  const now = Date.parse('2026-12-31T12:00:00Z');
+  assert.equal(backup('2026-12-27T02:23:00Z', now).level, 'good');
+  assert.equal(backup('2026-12-20T02:23:00Z', now).text, 'überfällig');
+  assert.equal(backup(null, now).text, 'noch keine');
+  assert.match(todo({ stats: { ...ok, backupAt: null } })[0].text, /Sicherung/);
+  assert.match(todo({ stats: { ...ok, overdue: 1 } })[0].text, /aufgeräumt/);
 });
 test('Zu tun: nichts, wenn alles passt; Dringendes zuerst', () => {
   assert.deepEqual(todo({ stats: ok, github }), []);

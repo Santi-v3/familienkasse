@@ -14,6 +14,8 @@ Haushaltskasse einer Familie als Web-App (GitHub Pages + Supabase). Kein Build-S
 - Alles aus der Datenbank mit `esc()` ins HTML setzen.
 - Vor jedem Push: `npm test` und `npx eslint .` (oder globales `eslint .`). `VERSION` in `js/version.js` erhöhen.
 - Ausprobieren ohne Anmeldung: `node tests/app/server.js` (erfundene Familie; mit `?admin` samt Dashboard). In der App selbst gibt es keine Demo.
+- Gruppen nie direkt löschen: `delete_after` setzen (`delete_group`), dann sind sie 7 Tage zurückholbar. Die Funktion `cleanup` löscht sie danach samt Fotos, nachts aufgerufen von der Datenbank (`call_cleanup`).
+- Sicherung: `make_backup()` läuft sonntags per pg_cron und speichert nur Geändertes in `doc_backups`. Zurückholen nur im SQL Editor mit `restore_entries()`. Nie von selbst zurückholen, nur auf Wunsch des Besitzers.
 - Passwort vergessen: Mails erreichen nur Teammitglieder. Darum erstellt der Admin im Dashboard einen Link (`#passwort=…`, Funktion `reset-link`).
 - Admin ist, wessen Konto in der Tabelle `admins` steht. `admin_stats()` liefert nur Zahlen, nie Inhalte. Grenzen der Gratis-Tarife stehen in `js/limits.js`.
 

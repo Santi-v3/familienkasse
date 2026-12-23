@@ -11,6 +11,10 @@ create table if not exists public.households (
   created_at  timestamptz not null default now()
 );
 
+-- Gelöschte Gruppen bleiben noch 7 Tage und lassen sich so lange zurückholen. Danach löscht sie
+-- die Funktion cleanup samt Fotos. Steht hier ein Zeitpunkt, sieht die Gruppe niemand mehr.
+alter table public.households add column if not exists delete_after timestamptz;
+
 -- Welches Konto gehört zu welcher Gruppe
 create table if not exists public.memberships (
   household_id uuid not null references public.households(id) on delete cascade,
@@ -34,7 +38,8 @@ create table if not exists public.docs (
 -- Hilfsfunktion: ist die angemeldete Person Mitglied dieser Familie?
 create or replace function public.is_member(h uuid)
 returns boolean language sql stable security definer set search_path = public as $$
-  select exists (select 1 from public.memberships where household_id = h and user_id = auth.uid());
+  select exists (select 1 from public.memberships m join public.households g on g.id = m.household_id
+    where m.household_id = h and m.user_id = auth.uid() and g.delete_after is null);
 $$;
 
 revoke all on function public.is_member(uuid)        from public, anon;
@@ -254,7 +259,7 @@ insert into public.profiles(user_id, name, photo, color)
 create or replace function public.sees_photo(p_path text)
 returns boolean language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.profiles p where p.photo = p_path and p_path <> '' and (p.user_id = auth.uid() or exists (
-    select 1 from public.memberships ich join public.memberships du using (household_id) where ich.user_id = auth.uid() and du.user_id = p.user_id)));
+    select 1 from public.memberships du where du.user_id = p.user_id and public.is_member(du.household_id))));
 $$;
 revoke all on function public.sees_photo(text) from public, anon;
 grant execute on function public.sees_photo(text) to authenticated;
@@ -318,7 +323,7 @@ alter table public.households alter column invite_code set default upper(replace
 
 create or replace function public.group_by_code(p_code text)
 returns uuid language sql stable security definer set search_path = public as $$
-  select id from public.households where invite_code = upper(regexp_replace(coalesce(p_code, ''), '\s', '', 'g'));
+  select id from public.households where invite_code = upper(regexp_replace(coalesce(p_code, ''), '\s', '', 'g')) and delete_after is null;
 $$;
 
 -- Vor dem Beitritt: Name der Gruppe und Personen, die noch kein Konto haben
@@ -359,10 +364,10 @@ begin
   update public.docs set data = data || '{"userId": "", "archived": true, "photo": ""}'::jsonb, updated_at = now()
     where household_id = p_household and col = 'members' and data->>'userId' = p_user::text;
   delete from public.memberships where household_id = p_household and user_id = p_user;
-  -- Geht, wer die Gruppe verwaltet, übernimmt das dienstälteste Mitglied; eine leere Gruppe wird gelöscht
+  -- Geht, wer die Gruppe verwaltet, übernimmt das dienstälteste Mitglied; eine leere Gruppe kann niemand mehr zurückholen
   update public.households set created_by = (select user_id from public.memberships where household_id = p_household order by created_at, user_id limit 1)
     where id = p_household and created_by is not distinct from p_user;
-  delete from public.households where id = p_household and not exists (select 1 from public.memberships where household_id = p_household);
+  update public.households set delete_after = now() where id = p_household and not exists (select 1 from public.memberships where household_id = p_household);
 end $$;
 
 -- Gruppe verlassen (p_user leer) oder ein Konto entfernen (nur wer die Gruppe verwaltet)
@@ -373,14 +378,30 @@ begin
   if p_user is not null and p_user <> auth.uid() and not exists (select 1 from public.households where id = p_household and created_by = auth.uid()) then
     raise exception 'only the owner may remove accounts' using errcode = '42501';
   end if;
+  if coalesce(p_user, auth.uid()) = auth.uid() and not exists (select 1 from public.memberships where household_id = p_household and user_id <> auth.uid()) then
+    update public.households set created_by = auth.uid(), delete_after = now() + interval '7 days' where id = p_household; -- niemand sonst da: wie Löschen
+    return;
+  end if;
   perform public.unlink_user(p_household, coalesce(p_user, auth.uid()));
 end $$;
 
 create or replace function public.delete_group(p_household uuid)
 returns void language plpgsql security definer set search_path = public as $$
 begin
-  delete from public.households where id = p_household and created_by = auth.uid();
+  update public.households set delete_after = now() + interval '7 days' where id = p_household and created_by = auth.uid() and delete_after is null;
   if not found then raise exception 'only the owner may delete the group' using errcode = '42501'; end if;
+end $$;
+
+-- Zuletzt gelöschte Gruppen, die man selbst noch zurückholen kann
+create or replace function public.deleted_groups()
+returns table (id uuid, name text, delete_after timestamptz) language sql stable security definer set search_path = public as $$
+  select g.id, g.name, g.delete_after from public.households g where g.created_by = auth.uid() and g.delete_after > now() order by g.delete_after desc;
+$$;
+create or replace function public.restore_group(p_household uuid)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  update public.households set delete_after = null where id = p_household and created_by = auth.uid() and delete_after > now();
+  if not found then raise exception 'group is gone' using errcode = '42501'; end if;
 end $$;
 
 -- Neuer Einladungslink, falls der alte in falsche Hände geraten ist
@@ -449,10 +470,92 @@ do $$ declare f text; begin
     execute 'revoke all on function public.' || f || ' from public, anon, authenticated';
   end loop;
   foreach f in array array['create_group(text,text)', 'preview_group(text)', 'join_group(text,text,text)', 'ensure_me(uuid,text,text)', 'leave_group(uuid,uuid)',
-      'delete_group(uuid)', 'reset_code(uuid)', 'set_profile(uuid,jsonb)', 'delete_account()'] loop
+      'delete_group(uuid)', 'deleted_groups()', 'restore_group(uuid)', 'reset_code(uuid)', 'set_profile(uuid,jsonb)', 'delete_account()'] loop
     execute 'revoke all on function public.' || f || ' from public, anon';
     execute 'grant execute on function public.' || f || ' to authenticated';
   end loop;
+end $$;
+
+-- Die Funktion cleanup löscht abgelaufene Gruppen samt Fotos
+grant select, delete on public.households to service_role;
+grant select on public.profiles to service_role;
+
+-- ---------------------------------------------------------------------------
+-- Wöchentliche Sicherung: Es kommt nur dazu, was neu oder geändert ist
+-- ---------------------------------------------------------------------------
+-- Schützt vor versehentlich gelöschten oder falsch geänderten Einträgen. Lesen kann das niemand über die App.
+create table if not exists public.doc_backups (
+  household_id uuid not null references public.households(id) on delete cascade,
+  col          text not null,
+  id           text not null,
+  saved_at     timestamptz not null default now(),
+  ended_at     timestamptz, -- ab dieser Sicherung gab es den Eintrag so nicht mehr
+  data         jsonb not null,
+  primary key (household_id, col, id, saved_at)
+);
+alter table public.doc_backups enable row level security;
+revoke all on public.doc_backups from anon, authenticated;
+
+-- @returns wie viele Einträge neu gesichert wurden
+create or replace function public.make_backup()
+returns int language plpgsql security definer set search_path = public as $$
+declare neu int;
+begin
+  update public.doc_backups b set ended_at = now() where ended_at is null
+    and not exists (select 1 from public.docs d where (d.household_id, d.col, d.id) = (b.household_id, b.col, b.id) and d.data = b.data);
+  insert into public.doc_backups(household_id, col, id, data)
+    select household_id, col, id, data from public.docs d
+    where not exists (select 1 from public.doc_backups b where (b.household_id, b.col, b.id) = (d.household_id, d.col, d.id) and b.ended_at is null);
+  get diagnostics neu = row_count;
+  delete from public.doc_backups where ended_at < now() - interval '90 days';
+  insert into public.app_secrets(name, value) values ('backup_at', to_jsonb(now())) on conflict (name) do update set value = excluded.value;
+  return neu;
+end $$;
+
+-- Gelöschte Einträge zurückholen, nur hier im SQL Editor. Vorhandene Einträge bleiben, wie sie sind. Beispiel:
+--   select public.restore_entries((select id from public.households where name = 'Familie'), '2026-12-20');
+-- p_at: Stand von wann; p_ids: nur bestimmte Einträge
+create or replace function public.restore_entries(p_household uuid, p_at timestamptz default now(), p_ids text[] default null)
+returns int language plpgsql security definer set search_path = public as $$
+declare zurueck int;
+begin
+  insert into public.docs(household_id, col, id, data)
+    select household_id, col, id, data from public.doc_backups
+    where household_id = p_household and saved_at <= p_at and (ended_at is null or ended_at > p_at) and (p_ids is null or id = any(p_ids))
+    on conflict (household_id, col, id) do nothing;
+  get diagnostics zurueck = row_count;
+  return zurueck;
+end $$;
+revoke all on function public.make_backup() from public, anon, authenticated;
+revoke all on function public.restore_entries(uuid, timestamptz, text[]) from public, anon, authenticated;
+
+-- Gelöschte Gruppen nach 7 Tagen endgültig löschen. Fotos kann nur die Funktion cleanup löschen, darum ruft
+-- die Datenbank sie auf, aber nur, wenn etwas fällig ist. Einmal einrichten, mit der eigenen Projekt-Adresse:
+--   select public.schedule_cleanup('https://DEIN-PROJEKT.supabase.co');
+create or replace function public.call_cleanup()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.households where delete_after < now()) then return; end if;
+  perform net.http_post(url := value->>'url', body := '{}'::jsonb, timeout_milliseconds := 60000,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cleanup-key', value->>'key')) from public.app_secrets where name = 'cleanup';
+end $$;
+create or replace function public.schedule_cleanup(p_url text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.app_secrets(name, value) values ('cleanup',
+      jsonb_build_object('url', rtrim(p_url, '/') || '/functions/v1/cleanup', 'key', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')))
+    on conflict (name) do update set value = excluded.value;
+  perform cron.schedule('familienkasse-aufraeumen', '41 2 * * *', 'select public.call_cleanup()');
+end $$;
+revoke all on function public.call_cleanup() from public, anon, authenticated;
+revoke all on function public.schedule_cleanup(text) from public, anon, authenticated;
+
+-- Jeden Sonntag früh
+do $$ begin
+  create extension if not exists pg_net with schema extensions;
+  create extension if not exists pg_cron;
+  perform cron.schedule('familienkasse-sicherung', '23 2 * * 0', 'select public.make_backup()');
+exception when others then raise warning 'Die wöchentliche Sicherung konnte nicht eingeplant werden: %', sqlerrm;
 end $$;
 
 -- ---------------------------------------------------------------------------
@@ -482,7 +585,9 @@ begin
     'files',       (select count(*) from storage.objects),
     'users',       (select count(*) from auth.users),
     'active30',    (select count(distinct user_id) from auth.sessions where greatest(created_at, updated_at, refreshed_at at time zone 'utc') > now() - interval '30 days'),
-    'groups',      (select count(*) from public.households),
+    'groups',      (select count(*) from public.households where delete_after is null),
+    'overdue',     (select count(*) from public.households where delete_after < now() - interval '2 days'),
+    'backupAt',    (select value from public.app_secrets where name = 'backup_at'),
     'entries',     (select count(*) from public.docs where col in ('expenses', 'payments')),
     'devices',     (select count(*) from public.push_subscriptions),
     'reports',     (select count(*) from public.feedback where kind <> 'crash' and status in ('open', 'working')),

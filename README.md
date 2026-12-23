@@ -26,6 +26,7 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 - **Mitteilungen** aufs Handy, wenn einen ein neuer Eintrag betrifft, und Erinnerungen an offene Beträge
 - **Gruppen mit Einladungslink:** Link antippen, Konto erstellen, dabei. Jedes Konto ist fest mit genau einer Person der Gruppe verbunden. Man kann in mehreren Gruppen sein, z. B. Familie und WG.
 - **Profil** mit Name, Foto und Farbe. Es gehört zum Konto, gilt in allen Gruppen und bleibt, auch wenn man eine Gruppe verlässt oder löscht. Ohne Gruppe bleibt man angemeldet und in der App.
+- **Nichts geht aus Versehen verloren:** Gelöschte Gruppen lassen sich 7 Tage lang zurückholen. Dazu sichert die Datenbank jeden Sonntag, was neu oder geändert ist, und hebt alte Fassungen 90 Tage auf.
 - **Läuft auch im Funkloch:** startet mit den letzten Daten, neue Einträge werden später nachgereicht
 - **Hilfe-Bereich:** Fehler und Wünsche melden, mit Status und Antwort
 - **Fotos, Notizen, Anlässe (z. B. „Urlaub“), Suche, Filter, Export als CSV**
@@ -72,6 +73,8 @@ js/
   admin.js      Admin-Dashboard: Speicher, Kosten, GitHub (nur für Admin-Konten)
 supabase.sql    Tabellen, Zugriffsregeln (RLS), Funktionen
 supabase/functions/notify/   Versand der Mitteilungen (Web Push ohne Bibliotheken)
+supabase/functions/cleanup/  löscht Gruppen nach 7 Tagen endgültig, samt Fotos
+supabase/functions/reset-link/  Link für vergessene Passwörter
 tools/          erzeugt Maskottchen, App-Symbole und Anleitungsvideo
 tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291; app/ startet die App mit erfundener Familie
 ```
@@ -95,11 +98,12 @@ tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291; app/ startet d
 5. **Veröffentlichen:** *Settings → Pages* öffnen und *Deploy from a branch* mit `main` und `/ (root)` wählen.
 6. **Mitteilungen einrichten** (optional): Unter *Edge Functions* auf *Deploy a new function → Via Editor*, als Namen `notify` eingeben, den Inhalt von [`supabase/functions/notify/index.ts`](supabase/functions/notify/index.ts) einfügen und *Deploy* drücken. Die Schlüssel erzeugt die Funktion selbst. Auf dem iPhone klappt es ab iOS 16.4 in der App vom Home-Bildschirm.
 7. **Passwort-Hilfe einrichten** (optional): Genauso die Funktion `reset-link` anlegen, mit dem Inhalt von [`supabase/functions/reset-link/index.ts`](supabase/functions/reset-link/index.ts). Der Gratis-Mailversand von Supabase erreicht nur Teammitglieder. Hat jemand das Passwort vergessen, erstellt der Admin damit im Dashboard einen Link und verschickt ihn selbst.
-8. **Familie einladen:**
+8. **Aufräumen einrichten:** Ebenso die Funktion `cleanup` anlegen, mit dem Inhalt von [`supabase/functions/cleanup/index.ts`](supabase/functions/cleanup/index.ts), und in ihren Einstellungen *Verify JWT* ausschalten (sie prüft den Aufruf selbst). Dann im *SQL Editor*: `select public.schedule_cleanup('https://DEIN-PROJEKT.supabase.co');`. Sie löscht Gruppen samt Fotos endgültig, wenn die 7 Tage zum Zurückholen vorbei sind.
+9. **Familie einladen:**
    - Konto erstellen und eine Gruppe anlegen.
    - Im Tab *Gruppe* auf *Mitglied einladen* tippen und den Link verschicken.
    - Wenn alle dabei sind, die Registrierung in Supabase schließen: *Allow new users to sign up* ausschalten.
-9. **Admin-Dashboard (optional):** Nach dem Erstellen des eigenen Kontos im *SQL Editor* ausführen: `insert into public.admins select id from auth.users where email = 'DEINE ADRESSE';`. Danach steht es unten in den Einstellungen, nur bei diesem Konto.
+10. **Admin-Dashboard (optional):** Nach dem Erstellen des eigenen Kontos im *SQL Editor* ausführen: `insert into public.admins select id from auth.users where email = 'DEINE ADRESSE';`. Danach steht es unten in den Einstellungen, nur bei diesem Konto.
 
 ## Entwickeln
 

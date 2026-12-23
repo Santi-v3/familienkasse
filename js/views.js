@@ -52,13 +52,21 @@ const largeTitle = (t) => `<h1 class="large-title">${t}</h1>`;
 export const loading = (title) => `${largeTitle(title)}<div class="empty"><span class="spin big"></span>Lade Daten …</div>`;
 /** Platzhalter, solange die Daten laden; sonst null. */
 export const placeholder = (title) => (!state.loaded.has('members') ? loading(title) : state.household ? null : noGroup(title));
+/** Wie auf dem iPhone bei Fotos: Gelöschtes lässt sich eine Weile zurückholen. */
+export function deletedGroups() {
+  if (!state.deleted.length) return '';
+  const left = (until) => { const n = Math.max(1, Math.ceil((Date.parse(until) - Date.now()) / 864e5)); return n === 1 ? 'noch 1 Tag' : `noch ${n} Tage`; };
+  return `<div class="section"><div class="section-head"><h2>Zuletzt gelöscht</h2></div><div class="list">
+    ${state.deleted.map((g) => `<button class="cell" data-act="restore-group" data-id="${esc(g.id)}"><span class="cell-main"><span class="cell-title">${esc(g.name)}</span><span class="cell-sub">${left(g.delete_after)}</span></span><span class="cell-value tint">Zurückholen</span></button>`).join('')}
+  </div><p class="section-foot">Gelöschte Gruppen lassen sich 7 Tage lang zurückholen. Danach sind sie mit allen Einträgen und Fotos weg.</p></div>`;
+}
 /** Angemeldet, aber in keiner Gruppe: Die App bleibt offen und zeigt, wie es weitergeht. */
 const noGroup = (title) => `${largeTitle(title)}
   ${einstein(`Hallo ${me()?.name || ''}! Du bist gerade in keiner Gruppe. Leg eine an oder öffne den Link, den dir jemand geschickt hat.`)}
   <div class="section"><div class="list">
     <button class="cell action" data-act="create-group">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Neue Gruppe anlegen</span></span></button>
     <button class="cell action" data-act="open-invite">${icon('inbox')}<span class="cell-main"><span class="cell-title">Einladungslink einfügen</span></span></button>
-  </div><p class="section-foot">In einer Gruppe sammelt ihr eure Ausgaben, z. B. als Familie, WG oder Freunde. Dein Konto und dein Profil findest du unter Einstellungen.</p></div>`;
+  </div><p class="section-foot">In einer Gruppe sammelt ihr eure Ausgaben, z. B. als Familie, WG oder Freunde. Dein Konto und dein Profil findest du unter Einstellungen.</p></div>${deletedGroups()}`;
 const inviteCard = () => `<div class="section"><div class="list">
     <button class="cell action" data-act="share-invite">${icon('share')}<span class="cell-main"><span class="cell-title">Andere einladen</span></span></button>
   </div><p class="section-foot">Schick den Link an alle, die mitmachen. Wer ihn antippt, erstellt ein Konto und ist dabei.</p></div>`;
