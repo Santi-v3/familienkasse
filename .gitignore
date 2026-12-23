@@ -1,3 +1,8 @@
 .DS_Store
 node_modules/
 *.log
+# Bildschirmfotos aus Prüfungen gehören nicht ins Repository (Bilder der README liegen in docs/)
+/*.png
+/*.jpg
+/*.json
+!/package.json
