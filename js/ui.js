@@ -168,8 +168,16 @@ export function toast(message, { undo, after } = {}) {
   toastTimer = setTimeout(remove, undo ? 6000 : 3000);
   el.querySelector('button')?.addEventListener('click', async () => {
     clearTimeout(toastTimer); toastAfter = null; el.remove();
-    await undo(); toast('Wiederhergestellt');
+    if ((await undo()) !== false) toast('Wiederhergestellt');
   });
+}
+
+/** Teilen-Menü des Geräts; gibt es keines, landet der Text in der Zwischenablage. */
+export async function share(data, fallbackText, doneMsg) {
+  if (navigator.share && (!data.files || navigator.canShare?.(data))) {
+    try { await navigator.share(data); return; } catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(fallbackText); toast(doneMsg); } catch { toast('Teilen ist hier nicht möglich.'); }
 }
 
 /* ---------- Foto groß ---------- */

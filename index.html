@@ -125,7 +125,7 @@
     // Begrüßung (js/greeting.js) sofort zeigen: nur beim Öffnen, nicht beim Neuladen oder bei besonderen Links
     try {
       const off = JSON.parse(localStorage.getItem('fk-prefs') || '{}').einstein === false;
-      if (!off && !sessionStorage.getItem('fk-hallo') && !/access_token|type=/.test(location.hash)) document.getElementById('hello').hidden = false;
+      if (!off && !sessionStorage.getItem('fk-hallo') && !/access_token|type=|passwort=/.test(location.hash)) document.getElementById('hello').hidden = false;
       sessionStorage.setItem('fk-hallo', '1');
       // Installiert auf iPhone/iPad: Einstein genau dorthin setzen, wo ihn das Startbild zeigt (data-face: Höhe des Gesichts, Größe, Bildschirmhöhe)
       const place = () => {

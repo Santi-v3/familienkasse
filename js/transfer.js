@@ -4,7 +4,7 @@
 import { $, esc, eur, icon, parseCents, centsToInput, today, dateLabel } from './util.js';
 import { state, member, memberName, activeMembers, me, isIncome, currentTransfers } from './state.js';
 import { templateOf } from './series.js';
-import { openSheet, closeSheet, toast } from './ui.js';
+import { openSheet, closeSheet, sheetOpen, toast } from './ui.js';
 import { save, newId } from './data.js';
 import { saveInSeries, seriesSection, untilOptions } from './recurring.js';
 import { notifyEntry } from './push.js';
@@ -87,12 +87,14 @@ export async function saveTransfer() {
   if ($('#pRepeat')?.value) { doc.repeat = 'monthly'; if ($('#pUntil').value) doc.until = $('#pUntil').value; }
 
   $('#sheetRight').disabled = true;
+  const { kind } = current;
   const owed = currentTransfers().length > 0;
   const id = current.id || newId('payments');
   const ok = old && templateOf(state.payments, old) ? await saveInSeries('payments', old, doc) : await save('payments', id, doc);
-  if (!ok) { const b = $('#sheetRight'); if (b) b.disabled = false; return; }
-  closeSheet();
+  const open = sheetOpen('edit-transfer');
+  if (!ok) { if (open) $('#sheetRight').disabled = false; return; }
+  if (open) closeSheet();
   notifyEntry('payments', doc, old ? 'geändert' : '');
-  toast(doc.repeat ? 'Gesichert – kommt jetzt jeden Monat' : `${current.kind === 'income' ? title : `${memberName(from)} an ${memberName(to)}`}: ${eur(amount)} · ${dateLabel(date)}`);
+  toast(doc.repeat ? 'Gesichert – kommt jetzt jeden Monat' : `${kind === 'income' ? title : `${memberName(from)} an ${memberName(to)}`}: ${eur(amount)} · ${dateLabel(date)}`);
   if (owed && await arrived(id, now) && !currentTransfers().length) cheer().catch(() => {}); // ohne Netz fehlt nur das Bild
 }

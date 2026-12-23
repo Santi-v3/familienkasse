@@ -48,6 +48,11 @@ export function planFor(template, ym) {
   return v ? { fields: v.fields, day: v.day } : { fields: contentOf(template), day: dayOf(template.date) };
 }
 
+/** Laufende Serien mit dem, was ab dem Monat `ym` + 1 gilt. @returns {{ t: object, fields: object, day: number }[]} */
+export const upcoming = (list, ym) => templates(list).filter((t) => isRunning(t, ym)).map((t) => ({ t, ...planFor(t, addMonths(ym, 1)) }));
+/** Alle Personen, mit denen ein Eintrag rechnet. */
+export const peopleIn = (x) => [...new Set([x.paidBy, x.from, x.to, ...Object.keys(x.shares || {}).filter((id) => x.shares[id])].filter(Boolean))];
+
 /** Fehlende Wiederholungen bis heute. */
 export function dueRecurrences(list, today) {
   const existing = new Set(list.map((x) => x.id));

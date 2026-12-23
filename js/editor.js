@@ -37,7 +37,10 @@ export function openEditor(existing = null, opts = {}) {
   const src = d || existing || {};
   const mine = me();
   const people = [...activeMembers()];
-  for (const id of Object.keys(existing?.shares || {})) if (!people.some((p) => p.id === id) && member(id)) people.push(member(id));
+  // Auch wer nicht mehr dabei ist, bleibt sichtbar, solange die Ausgabe mit der Person rechnet
+  for (const id of new Set([...Object.keys(existing?.shares || {}), ...Object.keys(existing?.split?.parts || {})])) {
+    if (!people.some((p) => p.id === id)) people.push(member(id) || { id, name: memberName(id) });
+  }
   const payer = src.paidBy || (mine && !mine.archived ? mine.id : people[0]?.id);
   if (payer && !people.some((p) => p.id === payer) && member(payer)) people.push(member(payer));
 
@@ -60,7 +63,7 @@ export function openEditor(existing = null, opts = {}) {
     items: (src.items || []).map(normItem),
     photos: [...(src.photos || [])],
     original: [...(existing?.photos || [])],
-    fresh: [],
+    fresh: (d?.photos || []).filter((p) => !existing?.photos?.includes(p)), // neu hochgeladen, noch nicht gesichert
     uploading: 0,
   };
 
@@ -226,7 +229,7 @@ function update() {
   const r = compute(total);
   for (const el of $$('[data-amt]')) {
     const v = r.shares?.[el.dataset.amt];
-    el.textContent = !E.included.has(el.dataset.amt) ? 'nicht beteiligt' : total > 0 && v != null ? `zahlt ${eur(v)}` : '–';
+    el.textContent = !E.included.has(el.dataset.amt) ? 'nicht beteiligt' : total > 0 && r.shares ? `zahlt ${eur(v || 0)}` : '–';
   }
   const msg = $('#eMsg');
   msg.className = 'split-msg' + (r.error && total > 0 ? ' bad' : '');
@@ -260,6 +263,9 @@ function setMode(mode) {
   drawPeople(); drawItems(); update();
 }
 
+/** Wer nicht mehr beteiligt ist, soll auch bei keinem Artikel mehr stehen. Bleibt niemand, gilt der Artikel für alle. */
+function forgetExcluded() { for (const it of E.items) it.who = it.who.filter((id) => E.included.has(id)); }
+
 /* ---------- Eingaben ---------- */
 function onInput(e) {
   const t = e.target;
@@ -282,13 +288,13 @@ function onClick(e) {
   if (d.mode) setMode(d.mode);
   else if (d.last != null) {
     const s = lastSplit(); if (!s) return;
-    E.included = new Set(Object.keys(s.parts));
+    E.included = new Set(Object.keys(s.parts)); forgetExcluded();
     Object.assign(E.weights, s.parts);
     drawPeople(); drawItems(); update();
   } else if (d.toggle) {
     if (E.included.has(d.toggle)) {
       if (E.included.size === 1) { toast('Mindestens eine Person muss beteiligt sein.'); return; }
-      E.included.delete(d.toggle);
+      E.included.delete(d.toggle); forgetExcluded();
     } else E.included.add(d.toggle);
     drawPeople(); drawItems(); update();
   } else if (d.step) {
@@ -350,6 +356,7 @@ async function scan(file) {
     if (CATEGORIES.some((c) => c.id === r.kategorie)) $('#eCat').value = r.kategorie;
     const items = (r.positionen || []).map((p) => normItem({ name: p.name, price: Math.round(Number(p.preis) * 100) })).filter((p) => p.name && p.price);
     if (items.length) { E.items = items; E.mode = 'items'; }
+    E.typed = false;
     if (r.hinweis) { const n = $('#eNotes'); n.value = (n.value ? n.value + '\n' : '') + r.hinweis; }
     drawPeople(); drawItems(); update();
     set(`Erkannt: ${esc(r.haendler || 'Beleg')}${total > 0 ? ' · ' + eur(total) : ''}${items.length ? ` · ${items.length} Artikel` : ''} – bitte kurz prüfen.`);
@@ -393,13 +400,18 @@ export async function saveEditor() {
   if (repeat) { doc.repeat = repeat; if ($('#eUntil').value) doc.until = $('#eUntil').value; }
 
   $('#sheetRight').disabled = true;
-  const ok = E.existing && templateOf(state.expenses, ex) ? await saveInSeries('expenses', ex, doc) : await save('expenses', id, doc);
-  if (!ok) { const b = $('#sheetRight'); if (b) b.disabled = false; return; }
-  E.original.filter((p) => !E.photos.includes(p)).forEach(deletePhoto);
-  const isNew = !E.id;
-  E.saved = true;
+  const form = E;
+  form.saved = true; // wird das Fenster schon vorher geschlossen, bleiben die Fotos trotzdem
+  const ok = form.existing && templateOf(state.expenses, ex) ? await saveInSeries('expenses', ex, doc) : await save('expenses', id, doc);
+  if (!ok) {
+    form.saved = false;
+    if (E === form) $('#sheetRight').disabled = false; else form.fresh.forEach(deletePhoto);
+    return;
+  }
+  [...form.original, ...form.fresh].filter((p) => !form.photos.includes(p)).forEach(deletePhoto);
+  const isNew = !form.id;
   notifyEntry('expenses', doc, isNew ? '' : 'geändert');
-  closeSheet();
+  if (E === form) closeSheet();
   toast(isNew ? (repeat ? 'Gesichert – kommt jetzt jeden Monat' : 'Ausgabe gesichert') : 'Änderungen gesichert');
 }
 

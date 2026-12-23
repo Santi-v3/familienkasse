@@ -1,8 +1,8 @@
 /* Daueraufträge in der Oberfläche: nachtragen, ändern, löschen, beenden, Liste. */
 import { esc, eur, icon, chevron, catIcon, today, monthLabel, monthName, clone } from './util.js';
-import { state, memberName, isIncome } from './state.js';
+import { state, memberName, leftIn, isIncome } from './state.js';
 import {
-  dueRecurrences, planEdit, planDelete, planEnd, planFor, templateOf, templates, isRunning, seriesMonth, contentOf, monthOf, addMonths,
+  dueRecurrences, planEdit, planDelete, planEnd, planFor, templateOf, isRunning, seriesMonth, contentOf, monthOf, addMonths, upcoming, peopleIn,
 } from './series.js';
 import { openSheet, closeSheet, actionSheet, confirmBox, emptyState, toast } from './ui.js';
 import { applyChanges, createIfMissing, isBatching, save, deletePhoto } from './data.js';
@@ -96,19 +96,20 @@ export async function setUntil(col, id, until) {
   if (await save(col, id, until ? { ...t, until } : t)) toast(until ? `Endet nach ${monthLabel(until)}` : 'Läuft ohne Ende weiter');
 }
 
+/** Wie viele laufende Daueraufträge rechnen mit dieser Person? */
+export const seriesWith = (id) => COLS.flatMap((col) => upcoming(state[col], thisMonth())).filter((x) => peopleIn(x.fields).includes(id)).length;
+
 /* ---------- Liste im Gruppe-Tab ---------- */
 export function openSeriesList() {
   openSheet({ id: 'series', title: 'Daueraufträge', left: 'Schließen', body: listBody });
 }
 function listBody() {
-  const month = monthOf(today());
-  const all = COLS.flatMap((col) => templates(state[col]).filter((t) => isRunning(t, thisMonth())).map((t) => ({ col, t, ...planFor(t, addMonths(month, 1)) })))
-    .sort((a, b) => a.day - b.day);
+  const all = COLS.flatMap((col) => upcoming(state[col], thisMonth()).map((x) => ({ col, ...x }))).sort((a, b) => a.day - b.day);
   const cost = all.filter((x) => x.col === 'expenses').reduce((s, x) => s + x.fields.amount, 0);
   return `<div class="section"><div class="list">${all.length ? all.map(({ col, t, fields, day }) => `
       <button class="cell has-icon" data-act="series-menu" data-col="${col}" data-id="${esc(t.id)}">
         ${col === 'expenses' ? catIcon(fields.cat) : `<span class="icon round" style="background:${isIncome(fields) ? '#34c759' : 'var(--tint)'}">${icon(isIncome(fields) ? 'inbox' : 'arrows')}</span>`}
-        <span class="cell-main"><span class="cell-title clamp2">${esc(titleOf(col, fields))}</span><span class="cell-sub">am ${day}.${t.until ? ` bis ${monthLabel(t.until)}` : ''} · ${col === 'expenses' ? `${esc(memberName(fields.paidBy))} zahlt` : isIncome(fields) ? `geht an ${esc(memberName(fields.to))}` : 'Übergabe'}</span></span>
+        <span class="cell-main"><span class="cell-title clamp2">${esc(titleOf(col, fields))}</span><span class="cell-sub">am ${day}.${t.until ? ` bis ${monthLabel(t.until)}` : ''} · ${col === 'expenses' ? `${esc(memberName(fields.paidBy))} zahlt` : isIncome(fields) ? `geht an ${esc(memberName(fields.to))}` : 'Übergabe'}</span>${leftIn(fields).length ? `<span class="cell-sub neg">rechnet noch mit ${esc(leftIn(fields).map(memberName).join(', '))}</span>` : ''}</span>
         <span class="cell-amount">${eur(fields.amount)}</span>${chevron()}</button>`).join('')
     : emptyState('repeat', 'Keine Daueraufträge', 'Stelle bei einem Eintrag „Wiederholen“ auf „Jeden Monat“, z. B. für Miete oder Kindergeld.')}</div>
     ${cost ? `<p class="section-foot">Feste Ausgaben: ${eur(cost)} pro Monat.</p>` : ''}</div>`;

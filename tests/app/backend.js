@@ -66,6 +66,7 @@ export async function init() {
       async check() { return /[?&]admin\b/.test(location.search); },
       async stats() { return { dbBytes: 31e6, fileBytes: 48e6, fileBytes30: 6e6, files: 210, users: 4, active30: 4, groups: 1, entries: 260, devices: 5, reports: 1, crashes7: 0 }; },
       async signupOpen() { return true; },
+      async resetLink(email) { return email.startsWith('oma') ? `${location.origin}/#passwort=BEISPIEL123` : ''; },
     },
     feedback: {
       async send(r) { reports.unshift({ ...r, id: newUid(), status: 'open', answer: '', created_at: new Date().toISOString() }); },

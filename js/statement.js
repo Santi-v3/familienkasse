@@ -15,6 +15,7 @@ export function openStatement(person, ym = monthOf(today())) {
 export function stepStatement(n) { openStatement(shown.person, addMonths(shown.ym, n)); }
 export const reopenStatement = () => openStatement(shown.person, shown.ym);
 
+const everything = () => [...expenses(), ...payments()];
 const line = (label, amount, sub = '') => `<div class="cell"><span class="cell-main"><span class="cell-title wrap">${label}</span>${sub ? `<span class="cell-sub">${sub}</span>` : ''}</span><span class="cell-amount">${signed(amount)}</span></div>`;
 
 function moveLine(p, person) {
@@ -31,7 +32,8 @@ function body() {
   if (!member(person)) return null;
   const s = statement(expenses(), payments(), person, ym);
   const isMe = me()?.id === person;
-  const months = [monthOf(today()), ...[...expenses(), ...payments()].map((x) => monthOf(x.date))].sort();
+  const now = ym === monthOf(today()) && !everything().some((x) => monthOf(x.date) > ym); // kommt später noch etwas, ist es nicht der Stand von jetzt
+  const months = [monthOf(today()), ...everything().map((x) => monthOf(x.date))].sort();
   const entries = [...s.expenses.map((x) => ({ ...x, type: 'expense' })), ...s.moves.map((x) => ({ ...x, type: 'payment' }))].sort(byNewest);
   const verdict = s.closing > 0 ? (isMe ? 'bekommst du' : 'bekommt') : s.closing < 0 ? (isMe ? 'schuldest du' : 'schuldet') : 'ausgeglichen';
   return `
@@ -45,7 +47,7 @@ function body() {
       ${s.paid ? line(isMe ? 'Du hast ausgelegt' : 'Ausgelegt', s.paid, 'Einkäufe und Rechnungen bezahlt') : ''}
       ${s.share ? line(isMe ? 'Dein Anteil an Ausgaben' : 'Anteil an Ausgaben', -s.share) : ''}
       ${[...s.moves].sort((a, b) => a.date.localeCompare(b.date)).map((p) => moveLine(p, person)).join('')}
-      <div class="cell total"><span class="cell-main"><span class="cell-title">${ym === monthOf(today()) ? 'Stand jetzt' : `Stand Ende ${monthName(ym)}`}</span><span class="cell-sub">${verdict}</span></span><span class="cell-amount">${s.closing > 0 ? `<span class="pos">+${eur(s.closing)}</span>` : signed(s.closing)}</span></div>
+      <div class="cell total"><span class="cell-main"><span class="cell-title">${now ? 'Stand jetzt' : `Stand Ende ${monthName(ym)}`}</span><span class="cell-sub">${verdict}</span></span><span class="cell-amount">${s.closing > 0 ? `<span class="pos">+${eur(s.closing)}</span>` : signed(s.closing)}</span></div>
     </div>
     <p class="section-foot">Plus: ${isMe ? 'du bekommst' : 'bekommt'} Geld. Minus: ${isMe ? 'du schuldest' : 'schuldet'} Geld.</p></div>
     ${entries.length ? `<div class="section"><div class="section-head"><h2>Einträge</h2></div><div class="list">${entries.map(entryRow).join('')}</div></div>` : ''}`;

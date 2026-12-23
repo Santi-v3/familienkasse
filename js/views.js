@@ -1,9 +1,9 @@
 /* Die Tabs Übersicht, Einträge und Gruppe (Statistik: stats.js). */
 import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, dateLabel } from './util.js';
 import {
-  state, prefs, member, memberName, namesOf, memberColor, activeMembers, me, hasAccount, isOwner, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
+  state, prefs, member, memberName, namesOf, memberColor, activeMembers, leftIn, me, hasAccount, isOwner, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
 } from './state.js';
-import { monthOf, templates, isRunning } from './series.js';
+import { monthOf, upcoming } from './series.js';
 import { emptyState } from './ui.js';
 import { fold, slices } from './ring.js';
 import { storyHtml } from './story.js';
@@ -239,7 +239,8 @@ export function groupView() {
   const wait = placeholder('Gruppe');
   if (wait) return wait;
   const members = [...state.members].sort((a, b) => (a.archived ? 1 : 0) - (b.archived ? 1 : 0) || (a.order ?? 0) - (b.order ?? 0));
-  const running = [...templates(state.expenses), ...templates(state.payments)].filter((t) => isRunning(t, monthOf(today()))).length;
+  const series = [...upcoming(state.expenses, monthOf(today())), ...upcoming(state.payments, monthOf(today()))];
+  const stale = series.filter((x) => leftIn(x.fields).length).length;
   return `${largeTitle('Gruppe')}
     <div class="section"><div class="list">
       <button class="cell" data-act="switch-group"><span class="cell-main"><span class="cell-title"><b>${esc(state.household?.name || '')}</b></span></span><span class="cell-value">Wechseln</span>${chevron()}</button>
@@ -257,12 +258,13 @@ export function groupView() {
     <div class="section">
       <div class="section-head"><h2>Verwalten</h2></div>
       <div class="list">
-        ${navRow('series', 'Daueraufträge', running || 'keine')}
+        ${navRow('series', 'Daueraufträge', series.length || 'keine')}
         ${navRow('groups', 'Anlässe', state.groups.length || 'keine')}
         ${navRow('rename-household', 'Name der Gruppe')}
         ${navRow('add-member', 'Person ohne Konto hinzufügen')}
         ${isOwner() ? navRow('renew-link', 'Einladungslink erneuern') : ''}
       </div>
+      ${stale ? `<p class="section-foot neg">${stale === 1 ? 'Ein Dauerauftrag rechnet' : `${stale} Daueraufträge rechnen`} noch mit jemandem, der nicht mehr dabei ist. Bitte öffnen und ändern.</p>` : ''}
     </div>
     <div class="section"><div class="list">
       <button class="cell destructive" data-act="leave-group">Gruppe verlassen</button>

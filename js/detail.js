@@ -27,6 +27,7 @@ function detailBody(id) {
   if (!e) return null;
   const weights = ['shares', 'items'].includes(e.split?.mode) ? e.split.parts || {} : {};
   const by = state.members.find((m) => m.userId && m.userId === e.createdBy);
+  const split = e.split?.mode === 'items'; // sonst sind die Artikel nur zur Info da
   const items = (e.items || []).map((i) => ({ ...i, on: i.on !== false, who: Array.isArray(i.who) ? i.who : i.who ? [i.who] : [] }));
   return `
     <div class="detail-head">${catIcon(e.cat)}<h2>${esc(e.title)}</h2><div class="detail-amount">${eur(e.amount)}</div></div>
@@ -45,8 +46,8 @@ function detailBody(id) {
       </div>
     </div>
     ${items.length ? `<div class="section"><div class="section-head"><h2>Artikel</h2></div><div class="list">${items.map((i) => `
-      <div class="cell"><span class="cell-main"><span class="cell-title wrap ${i.on ? '' : 'struck'}">${esc(i.name)}</span>
-        <span class="cell-sub">${!i.on ? `zahlt ${esc(memberName(e.paidBy))} selbst` : i.who.length ? esc(i.who.map(memberName).join(', ')) : 'alle'}</span></span>
+      <div class="cell"><span class="cell-main"><span class="cell-title wrap ${i.on || !split ? '' : 'struck'}">${esc(i.name)}</span>
+        <span class="cell-sub">${!split ? '' : !i.on ? `zahlt ${esc(memberName(e.paidBy))} selbst` : i.who.length ? esc(i.who.map(memberName).join(', ')) : 'alle'}</span></span>
         <span class="cell-value">${eur(i.price)}</span></div>`).join('')}</div></div>` : ''}
     ${e.notes ? `<div class="section"><div class="section-head"><h2>Notizen</h2></div><div class="list"><div class="cell notes">${esc(e.notes)}</div></div></div>` : ''}
     ${(e.photos || []).length ? `<div class="section"><div class="section-head"><h2>Fotos</h2></div><div class="list"><div class="photos">${e.photos.map((p) => `<figure><img data-photo="${esc(p)}" alt="Foto zur Ausgabe" data-act="zoom"></figure>`).join('')}</div></div></div>` : ''}

@@ -3,6 +3,7 @@ import { $, esc, icon } from './util.js';
 import { state, prefs } from './state.js';
 import { openSheet, sheetOpen, toast } from './ui.js';
 import { errorText } from './data.js';
+import { isOffline } from './store.js';
 import { device, isInstalled } from './install.js';
 import { einstein } from './views.js';
 import { VERSION } from './version.js';
@@ -18,6 +19,7 @@ const reported = new Set();
 
 /** Meldet einen Absturz einmal pro Sitzung, höchstens fünf insgesamt. */
 export function reportCrash(e) {
+  if (isOffline(e)) return; // ein Funkloch ist kein Fehler der App
   const text = describe(e);
   recent.push(text); if (recent.length > 5) recent.shift();
   if (!prefs.reports || !state.backend?.feedback || !navigator.onLine || reported.has(text) || reported.size >= 5) return;

@@ -464,6 +464,7 @@ end $$;
 create table if not exists public.admins (user_id uuid primary key references auth.users(id) on delete cascade);
 alter table public.admins enable row level security;
 revoke all on public.admins from anon, authenticated;
+grant select on public.admins to service_role; -- für die Funktion reset-link
 
 create or replace function public.is_admin()
 returns boolean language sql stable security definer set search_path = '' as $$

@@ -1,6 +1,7 @@
 /* Zentraler Zustand der App und abgeleitete Werte. */
 import { MEMBER_COLORS, store } from './util.js';
 import { balances, settleUp, directDebts } from './money.js';
+import { peopleIn } from './series.js';
 
 export const state = {
   members: [],
@@ -45,6 +46,8 @@ export function memberColor(id) {
   for (const ch of String(id)) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return MEMBER_COLORS[h % MEMBER_COLORS.length];
 }
+/** Personen in einem Eintrag, die nicht mehr dabei sind. */
+export const leftIn = (x) => peopleIn(x).filter((id) => !member(id) || member(id).archived);
 export const activeMembers = () => state.members
   .filter((m) => !m.archived)
   .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || String(a.name).localeCompare(b.name));

@@ -94,3 +94,14 @@ test('Verbindungsfehler erkennen, auch die von Safari', async () => {
   assert.ok(!isOffline({ code: '42501', message: 'new row violates row-level security policy', status: 403 }));
   await assert.rejects(withTimeout(new Promise(() => {}), 10), /timeout/);
 });
+
+test('Was während eines Abgleichs gesichert wird, verschwindet danach nicht', async () => {
+  const s = setup(new Map([['expenses/alt', { amount: 1 }], ['expenses/weg', { amount: 2 }]]));
+  await s.store.start();
+  const loading = s.store.load(); // die Antwort ist schon unterwegs und kennt die Änderungen nicht
+  s.store.apply('expenses', 'live', { amount: 7 });
+  await s.store.doc('expenses/neu').set({ amount: 5 });
+  await s.store.doc('expenses/weg').delete();
+  await loading;
+  assert.deepEqual(s.seen(), { alt: 1, live: 7, neu: 5 });
+});

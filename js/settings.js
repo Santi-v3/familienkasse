@@ -3,6 +3,7 @@ import { esc, icon, chevron, MEMBER_COLORS } from './util.js';
 import { state, prefs, setPref, changed, me, memberColor } from './state.js';
 import { openSheet, toast, promptBox, alertBox, confirmBox } from './ui.js';
 import { errorText, uploadPhoto, deletePhoto } from './data.js';
+import { isOffline } from './store.js';
 import { canPush, pushState, enablePush, disablePush, syncPushPrefs } from './push.js';
 import { device, isInstalled } from './install.js';
 import { VERSION } from './version.js';
@@ -57,7 +58,7 @@ export async function changeSetting(el) {
   const on = el.checked;
   if (['suggest', 'reports', 'einstein', 'sound'].includes(key)) setPref(key, on);
   else if (key === 'simplify') {
-    try { state.household = await state.backend.updateHousehold({ settings: { ...state.household.settings, simplify: on } }); } catch (e) { setupHint(e); }
+    try { state.household = await state.backend.updateHousehold({ settings: { ...state.household.settings, simplify: on } }); } catch (e) { toast(errorText(e)); }
     changed();
   } else if (key === 'push') {
     el.disabled = true;
@@ -73,8 +74,9 @@ export async function changeSetting(el) {
   }
 }
 function setupHint(e) {
+  if (isOffline(e) || (e?.name || '').includes('FetchError')) { toast(errorText(new Error('offline'))); return; }
   console.error(e);
-  alertBox({ title: 'Noch nicht eingerichtet', message: /fetch|network/i.test(e?.message || '') && !/function/i.test(e?.message || '') ? 'Keine Verbindung. Bitte später noch einmal versuchen.' : 'Dafür fehlt noch ein Schritt in Supabase. Die Anleitung steht in der README unter „Mitteilungen einrichten“.', buttons: [{ label: 'OK', value: true, style: 'strong' }] });
+  alertBox({ title: 'Mitteilungen sind noch nicht eingerichtet', message: 'Dafür fehlt noch ein Schritt in Supabase. Die Anleitung steht in der README unter „Mitteilungen einrichten“.', buttons: [{ label: 'OK', value: true, style: 'strong' }] });
 }
 
 export function applyTheme() {
@@ -150,5 +152,5 @@ export async function deleteAccount() {
   try {
     await disablePush().catch(() => {});
     await state.backend.deleteAccount();
-  } catch (e) { setupHint(e); }
+  } catch (e) { toast(errorText(e)); }
 }

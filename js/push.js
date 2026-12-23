@@ -39,10 +39,10 @@ export async function syncPushPrefs() {
 }
 
 /* ---------- Senden ---------- */
-let unavailable = false; // Funktion nicht eingerichtet: nicht bei jedem Eintrag neu versuchen
+let unavailable = false; // Funktion nicht eingerichtet: nicht bei jedem Eintrag neu versuchen. Ein Funkloch zählt nicht.
 export async function send(kind, messages) {
   if (!state.backend?.push || unavailable || !messages.length) return 0;
-  try { return (await state.backend.push.send(kind, messages)).sent; } catch (e) { unavailable = true; console.warn('Mitteilungen sind nicht verfügbar', e); return 0; }
+  try { return (await state.backend.push.send(kind, messages)).sent; } catch (e) { unavailable = e?.context?.status === 404; console.warn('Mitteilungen sind nicht verfügbar', e); return 0; }
 }
 
 /**

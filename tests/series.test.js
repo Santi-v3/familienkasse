@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addMonths, dateIn, dueRecurrences, planEdit, planDelete, planEnd, templates } from '../js/series.js';
+import { addMonths, dateIn, dueRecurrences, peopleIn, planEdit, planDelete, planEnd, templates, upcoming } from '../js/series.js';
 
 const rent = (extra = {}) => ({ id: 'miete', title: 'Miete', amount: 90000, date: '2026-07-31', repeat: 'monthly', paidBy: 'papa', shares: { papa: 90000 }, ...extra });
 /** Änderungen auf eine Liste anwenden, wie es die Datenbank tut. */
@@ -75,4 +75,16 @@ test('beenden: Vorhandenes bleibt', () => {
   list = upTo(list, '2027-03-31');
   assert.deepEqual(Object.keys(amounts(list)), ['2026-07', '2026-08', '2026-09']);
   assert.equal(templates(list).length, 1);
+});
+
+test('Laufende Serien und ihre Personen: Es zählt, was im nächsten Monat gilt', () => {
+  const list = [
+    { id: 'miete', repeat: 'monthly', date: '2026-01-01', title: 'Miete', paidBy: 'papa', shares: { mama: 1, papa: 1, emil: 0 },
+      versions: [{ from: '2026-03', day: 5, fields: { title: 'Miete', paidBy: 'mama', shares: { mama: 2 } } }] },
+    { id: 'alt', repeat: 'monthly', date: '2026-01-01', until: '2026-02', paidBy: 'papa', shares: { papa: 1 } },
+    { id: 'miete~2026-02', fromRepeat: 'miete', date: '2026-02-01', paidBy: 'papa', shares: { papa: 1 } },
+  ];
+  assert.deepEqual(upcoming(list, '2026-01').map((x) => [x.t.id, x.day, peopleIn(x.fields)]), [['miete', 1, ['papa', 'mama']], ['alt', 1, ['papa']]]);
+  assert.deepEqual(upcoming(list, '2026-02').map((x) => [x.t.id, x.day, peopleIn(x.fields)]), [['miete', 5, ['mama']]]);
+  assert.deepEqual(peopleIn({ from: 'emil', to: 'mama' }), ['emil', 'mama']);
 });

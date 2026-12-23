@@ -9,20 +9,21 @@ import { openEditor, saveEditor, editorDraft, editorIsOpen } from './editor.js';
 import { openExpense, editOpenExpense } from './detail.js';
 import { openTransfer, saveTransfer } from './transfer.js';
 import { openStatement, stepStatement, reopenStatement } from './statement.js';
-import { syncRecurring, deleteEntry, endSeries, setUntil, openSeriesList, latestOf } from './recurring.js';
+import { syncRecurring, deleteEntry, endSeries, setUntil, openSeriesList, latestOf, seriesWith } from './recurring.js';
 import {
   settingsView, refreshPush, changeSetting, applyTheme, openProfile, setProfilePhoto, removeProfilePhoto, setMyColor, renameMe, changePassword, deleteAccount,
 } from './settings.js';
-import { send } from './push.js';
-import { openSheet, closeSheet, sheetOpen, refreshSheet, toast, promptBox, confirmBox, actionSheet, showPhoto } from './ui.js';
+import { canPush, send, disablePush, syncPushPrefs } from './push.js';
+import { openSheet, closeSheet, sheetOpen, refreshSheet, toast, share, promptBox, confirmBox, actionSheet, showPhoto } from './ui.js';
 import { save, patch, remove, errorText } from './data.js';
-import { openAdmin, refreshAdmin } from './admin.js';
+import { openAdmin, refreshAdmin, sendResetLink } from './admin.js';
 import { openSupport, sendReport, reportCrash } from './support.js';
 import { installGuide } from './install.js';
 import { greet, greeted, rememberName } from './greeting.js';
 import { remember } from './einstein.js';
 import { init as initBackend } from './backend.js';
 import { friendly } from './gate.js';
+import { withTimeout } from './store.js';
 
 const VIEWS = {
   uebersicht: { title: 'Übersicht', render: overview, add: true },
@@ -85,6 +86,21 @@ function chooseEntry() {
       ${option('new-income', '#34c759', 'inbox', 'Geldeingang für jemanden', 'z. B. Kindergeld: kommt bei Mama an, gehört aber dir')}
     </div></div>`,
   });
+}
+
+/* ---------- Abmelden ---------- */
+/** Wartet noch etwas auf Internet, erst nachreichen. Geht das nicht, nachfragen. */
+async function allSaved(consequence, label) {
+  const { store: data } = state.backend;
+  if (data.pendingCount) await data.load();
+  const n = data.pendingCount;
+  return !n || confirmBox('Noch nicht alles gesichert', `${n === 1 ? 'Eine Änderung wartet' : `${n} Änderungen warten`} auf Internet. ${consequence}`, label, true);
+}
+async function logout() {
+  if (!(await confirmBox('Abmelden?', 'Deine Daten bleiben gespeichert. Du kannst dich jederzeit wieder anmelden.', 'Abmelden'))) return;
+  if (!(await allSaved('Beim Abmelden geht das verloren.', 'Abmelden'))) return;
+  await withTimeout(disablePush(), 4000).catch(() => {}); // sonst kämen Mitteilungen für dieses Konto weiter auf dieses Gerät
+  state.backend.signOut();
 }
 
 /* ---------- Ausgleichen ---------- */
@@ -151,13 +167,14 @@ const actions = {
   support: openSupport,
   admin: openAdmin,
   'admin-refresh': refreshAdmin,
+  'admin-reset': sendResetLink,
   'support-send': sendReport,
   password: changePassword,
   'delete-account': deleteAccount,
   member: (el) => memberMenu(el.dataset.id),
   'add-member': addPerson,
   'switch-group': switchGroup,
-  'open-group': (el) => { if (el.dataset.id === state.household.id) closeSheet(); else state.backend.group.open(el.dataset.id); },
+  'open-group': async (el) => { if (el.dataset.id === state.household.id) closeSheet(); else if (await allSaved('Das wird nachgereicht, sobald du diese Gruppe mit Internet wieder öffnest.', 'Wechseln')) state.backend.group.open(el.dataset.id); },
   'create-group': createGroup,
   'open-invite': openInvite,
   'leave-group': leaveGroup,
@@ -171,7 +188,7 @@ const actions = {
   'share-invite': shareInvite,
   'share-video': shareVideo,
   export: exportCsv,
-  logout: async () => { if (await confirmBox('Abmelden?', 'Deine Daten bleiben gespeichert. Du kannst dich jederzeit wieder anmelden.', 'Abmelden')) state.backend.signOut(); },
+  logout,
 };
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
@@ -220,7 +237,8 @@ async function addPerson() {
 async function memberMenu(id) {
   const m = member(id); if (!m) return;
   if (m.userId && m.userId === state.uid) { openProfile(); return; }
-  const used = state.expenses.some((e) => e.paidBy === id || e.shares?.[id]) || state.payments.some((p) => p.from === id || p.to === id);
+  const inside = (x) => x.paidBy === id || x.from === id || x.to === id || Boolean(x.shares?.[id]);
+  const used = [...state.expenses, ...state.payments].some((x) => inside(x) || x.versions?.some((v) => inside(v.fields)));
   const options = [{ label: 'Abrechnung ansehen', value: 'statement' }];
   if (hasAccount(m)) { if (isOwner()) options.push({ label: 'Aus der Gruppe entfernen', value: 'kick', danger: true }); }
   else {
@@ -231,13 +249,19 @@ async function memberMenu(id) {
   const choice = await actionSheet(m.name, options, !hasAccount(m) && used && !m.archived ? '„Nicht mehr dabei“: taucht bei neuen Ausgaben nicht mehr auf, alte Einträge bleiben erhalten.' : '');
   if (choice === 'statement') openStatement(id);
   else if (choice === 'rename') { const n = await promptBox('Umbenennen', m.name); if (n) await patch('members', id, { name: n.slice(0, 40) }); }
-  else if (choice === 'archive') await patch('members', id, { archived: true });
+  else if (choice === 'archive') { if (!seriesNote(id) || await confirmBox(`${m.name} ist nicht mehr dabei?`, seriesNote(id), 'Weiter')) await patch('members', id, { archived: true }); }
   else if (choice === 'unarchive') await patch('members', id, { archived: false });
   else if (choice === 'delete' && (await confirmBox(`${m.name} entfernen?`, '', 'Entfernen', true))) await remove('members', id);
-  else if (choice === 'kick' && (await confirmBox(`${m.name} entfernen?`, `${openAmount(id)}${m.name} sieht die Gruppe danach nicht mehr. Alte Einträge bleiben erhalten.`, 'Entfernen', true))) {
-    if (await inGroup('leave', m.userId)) { state.backend.store.load?.(); toast(`${m.name} ist nicht mehr dabei. Erneuere auch den Einladungslink.`); }
+  else if (choice === 'kick' && (await confirmBox(`${m.name} entfernen?`, `${openAmount(id)}${m.name} sieht die Gruppe danach nicht mehr, und der bisherige Einladungslink gilt nicht mehr. Alte Einträge bleiben erhalten. ${seriesNote(id)}`, 'Entfernen', true))) {
+    if (!(await inGroup('leave', m.userId))) return;
+    const code = await inGroup('renewLink'); // sonst käme man mit dem alten Link gleich wieder hinein
+    if (code) state.household = { ...state.household, invite_code: code };
+    state.backend.store.load?.();
+    toast(`${m.name} ist nicht mehr dabei`);
   }
 }
+/** Hinweis, wenn laufende Daueraufträge weiter mit der Person rechnen würden. */
+const seriesNote = (id) => { const n = seriesWith(id); return n ? `${n === 1 ? 'Ein Dauerauftrag rechnet' : `${n} Daueraufträge rechnen`} noch mit ${memberName(id)}. Ändere ${n === 1 ? 'ihn' : 'sie'} danach im Tab Gruppe.` : ''; };
 const openAmount = (id) => { const c = currentBalances()[id] || 0; return c ? `Es sind noch ${eur(Math.abs(c))} offen. ` : ''; };
 
 /** Verschwindet die eigene Person, wurde die Gruppe gelöscht oder man wurde entfernt: sofort nachsehen statt leer dazustehen. */
@@ -272,7 +296,7 @@ async function openInvite() {
 }
 async function leaveGroup() {
   const others = state.members.filter((m) => hasAccount(m) && m.userId !== state.uid).length;
-  const text = others ? `${openAmount(me()?.id)}Du siehst die Gruppe danach nicht mehr. Deine Einträge bleiben für die anderen erhalten.` : 'Außer dir hat hier niemand ein Konto. Die Gruppe wird mit allen Einträgen gelöscht.';
+  const text = others ? `${openAmount(me()?.id)}Du siehst die Gruppe danach nicht mehr. Deine Einträge bleiben für die anderen erhalten.${isOwner() ? ' Die Gruppe verwaltet dann jemand anderes.' : ''}` : 'Außer dir hat hier niemand ein Konto. Die Gruppe wird mit allen Einträgen gelöscht.';
   if (await confirmBox('Gruppe verlassen?', text, 'Verlassen', true)) await inGroup('leave');
 }
 async function deleteGroup() {
@@ -331,12 +355,6 @@ async function renameHousehold() {
 
 /* ---------- Teilen ---------- */
 const appUrl = () => location.origin + location.pathname;
-async function share(data, fallbackText, doneMsg) {
-  if (navigator.share && (!data.files || navigator.canShare?.(data))) {
-    try { await navigator.share(data); return; } catch (e) { if (e?.name === 'AbortError') return; }
-  }
-  try { await navigator.clipboard.writeText(fallbackText); toast(doneMsg); } catch { toast('Teilen ist hier nicht möglich.'); }
-}
 function shareInvite() {
   const text = `Komm in unsere Gruppe „${state.household.name}“ in der Familienkasse. Tippe auf den Link und erstelle dein Konto, dann bist du dabei:\n${state.backend.inviteLink(state.household)}`;
   share({ text }, text, 'Einladung kopiert, jetzt z. B. in WhatsApp einfügen');
@@ -369,13 +387,13 @@ function exportCsv() {
 
 /* ---------- Entwurf beim Verlassen merken ---------- */
 const DRAFT = 'fk-draft';
-function keepDraft() { try { const d = editorDraft(); d ? sessionStorage.setItem(DRAFT, JSON.stringify(d)) : sessionStorage.removeItem(DRAFT); } catch { /* egal */ } }
+function keepDraft() { try { const d = editorDraft(); d ? sessionStorage.setItem(DRAFT, JSON.stringify({ ...d, household: state.household?.id })) : sessionStorage.removeItem(DRAFT); } catch { /* egal */ } }
 addEventListener('pagehide', keepDraft);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepDraft(); });
 function restoreDraft() {
   let d = null;
   try { d = JSON.parse(sessionStorage.getItem(DRAFT) || 'null'); sessionStorage.removeItem(DRAFT); } catch { /* egal */ }
-  if (d && !editorIsOpen()) openEditor(d.id ? state.expenses.find((x) => x.id === d.id) || null : null, { draft: d });
+  if (d && d.household === state.household.id && !editorIsOpen()) openEditor(d.id ? state.expenses.find((x) => x.id === d.id) || null : null, { draft: d });
 }
 
 /* ---------- Start ---------- */
@@ -408,6 +426,7 @@ async function start() {
   changed();
   if (backend.notice) toast(`${backend.notice}${state.household ? ` Du siehst jetzt „${state.household.name}“.` : ''}`);
   refreshPush();
+  if (canPush() && Notification.permission === 'granted') syncPushPrefs().catch(() => {}); // Gerät dem angemeldeten Konto zuordnen
   backend.admin?.check().then((yes) => { state.isAdmin = yes === true; changed(); }, () => {}); // offline: kein Dashboard
 }
 // Bleibt die App über Nacht offen, beim Zurückkehren Datum und fällige Daueraufträge auffrischen

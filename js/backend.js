@@ -10,7 +10,7 @@ import { store as local, uid as newUid } from './util.js';
 import { createStore, isOffline, withTimeout } from './store.js';
 import { parseReceipt } from './receipt.js';
 import {
-  run, friendly, hideGate, loginFlow, newPasswordFlow, nameFlow, inviteFlow, claimFlow, installFlow, retryScreen, setupScreen, inviteLink, readInvite,
+  run, friendly, hideGate, loginFlow, newPasswordFlow, nameFlow, inviteFlow, claimFlow, installFlow, retryScreen, noticeScreen, setupScreen, inviteLink, readInvite, resetLink, readReset,
 } from './gate.js';
 
 const CONFIG = window.FK_CONFIG || {};
@@ -65,15 +65,17 @@ const clearCache = async () => { try { await caches.delete(CACHE); } catch { /* 
 function connect(store, householdId) {
   const apply = (row, doc) => { if (row?.household_id === householdId) store.apply(row.col, row.id, doc); };
   const filter = `household_id=eq.${householdId}`;
+  let live = false;
   sb.channel(`docs-${householdId}`)
     .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'docs', filter }, (p) => apply(p.new, p.new.data))
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'docs', filter }, (p) => apply(p.new, p.new.data))
     .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'docs' }, (p) => apply(p.old, null))
-    .subscribe((s) => { if (s === 'SUBSCRIBED' && store.isStale(5000)) store.load(); });
+    .subscribe((s) => { live = s === 'SUBSCRIBED'; if (live && store.isStale(5000)) store.load(); });
   const visible = () => document.visibilityState === 'visible';
   document.addEventListener('visibilitychange', () => { if (visible() && store.isStale(15000)) store.load(); });
   addEventListener('online', () => store.load());
-  setInterval(() => { if (visible()) store.load(); }, 60000);
+  // Solange die Live-Verbindung steht, reicht ein seltener Abgleich; das spart Datenvolumen
+  setInterval(() => { if (visible() && (store.pendingCount || store.isStale(live ? 290000 : 50000))) store.load(); }, 60000);
 }
 
 /* =========================================================================
@@ -91,14 +93,14 @@ function createPhotoStore(folder, own) {
     if (!paths.length) return;
     const { data, error } = await bucket().createSignedUrls(paths, 6 * 3600);
     if (error) { console.error(error); return; }
-    const until = Date.now() + 5 * 3600 * 1000;
-    for (const d of data || []) if (d.signedUrl) links.set(d.path, { url: d.signedUrl, until });
+    for (const path of paths) links.set(path, { url: '', until: Date.now() + 60000 }); // fehlt ein Foto, nicht pausenlos weiterfragen
+    for (const d of data || []) if (d.signedUrl) links.set(d.path, { url: d.signedUrl, until: Date.now() + 5 * 3600 * 1000 });
     fill();
   }
   function fill() {
     for (const img of document.querySelectorAll('img[data-photo]')) {
       const link = links.get(img.dataset.photo);
-      if (link && link.until > Date.now()) { if (img.getAttribute('src') !== link.url) img.src = link.url; } else wanted.add(img.dataset.photo);
+      if (link && link.until > Date.now()) { if (link.url && img.getAttribute('src') !== link.url) img.src = link.url; } else wanted.add(img.dataset.photo);
     }
     if (wanted.size && !timer) timer = setTimeout(fetchLinks, 20);
   }
@@ -164,8 +166,8 @@ export async function scan(blob, progress) {
   try { const { data } = await w.recognize(await highContrast(blob)); return parseReceipt(data.text || ''); } finally { onProgress = null; }
 }
 
-async function callNotify(body) {
-  const { data, error } = await sb.functions.invoke('notify', { body });
+async function call(name, body) {
+  const { data, error } = await sb.functions.invoke(name, { body });
   if (error) throw error;
   return data;
 }
@@ -227,8 +229,11 @@ export async function init() {
     session = data.session; failure = error;
   } catch (e) { failure = e; }
   await new Promise((r) => { setTimeout(r); });
-  if (recovery && session) await newPasswordFlow(sb);
-  if (/access_token|type=signup/.test(location.hash)) history.replaceState(null, '', location.pathname);
+  const reset = readReset(location.hash);
+  if (reset && await newPasswordFlow(sb, reset)) ({ data: { session } } = await sb.auth.getSession()); // jetzt mit diesem Konto angemeldet
+  else if (recovery && session) await newPasswordFlow(sb);
+  else if (/error_code=otp_expired/.test(location.hash)) await noticeScreen('Link abgelaufen', 'Dieser Link gilt nicht mehr. Bitte lass dir einen neuen schicken.');
+  if (/access_token|type=signup|error_code/.test(location.hash)) history.replaceState(null, '', location.pathname);
 
   // Einladung merken, bis sie angenommen oder abgelehnt ist, auch über Anmeldung und Neuladen hinweg
   if (/einladung=/.test(location.hash)) {
@@ -289,7 +294,7 @@ export async function init() {
   await store.start();
   if (household) connect(store, household.id);
   started = true;
-  const leave = async () => { leaving = true; local.set('fk-last', 'null'); await clearCache(); };
+  const leave = async () => { leaving = true; local.set('fk-last', 'null'); local.set('fk-name', ''); await clearCache(); };
   /** Andere Gruppe öffnen: neu starten, so bleiben die Daten der Gruppen sauber getrennt. */
   const open = (id) => { leaving = true; local.set('fk-hh', id); location.reload(); };
   /** Diese Gruppe gibt es für das Konto nicht mehr: angemeldet bleiben und mit der nächsten Gruppe weitermachen, oder ohne. */
@@ -383,14 +388,16 @@ export async function init() {
     admin: {
       check: () => run(sb.rpc('is_admin')),
       stats: () => run(sb.rpc('admin_stats')),
+      /** Link für jemanden, der sein Passwort vergessen hat; '' wenn es kein Konto mit dieser Adresse gibt. */
+      async resetLink(email) { const { token } = await call('reset-link', { email }); return token ? resetLink(token) : ''; },
       async signupOpen() {
         const r = await fetch(`${CONFIG.SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: CONFIG.SUPABASE_ANON_KEY } });
         return !(await r.json()).disable_signup;
       },
     },
     push: {
-      async publicKey() { return (await callNotify({ action: 'key' })).publicKey; },
-      send: (kind, messages) => callNotify({ household_id: household.id, kind, messages, contact: location.origin + location.pathname }),
+      async publicKey() { return (await call('notify', { action: 'key' })).publicKey; },
+      send: (kind, messages) => call('notify', { household_id: household.id, kind, messages, contact: location.origin + location.pathname }),
       async save({ endpoint, keys }, prefs) {
         const { error } = await sb.rpc('save_push', { p_household: household?.id || null, p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth, p_prefs: prefs });
         if (error) throw error;

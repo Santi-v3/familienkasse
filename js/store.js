@@ -26,6 +26,7 @@ export function createStore({ remote, cache, newId, onStatus = () => {}, onError
   const subs = Object.fromEntries(COLLECTIONS.map((c) => [c, new Set()]));
   const pending = new Map();  // wartet auf Internet
   const active = new Map();   // gerade unterwegs zum Server
+  const recent = new Map();   // während eines Abgleichs dazugekommen; dessen Antwort kennt es noch nicht
   let ready = false;          // es gibt etwas anzuzeigen
   let lastLoad = 0;           // letzter erfolgreicher Abgleich
   let offline = false;
@@ -65,11 +66,12 @@ export function createStore({ remote, cache, newId, onStatus = () => {}, onError
     loading ??= (async () => {
       try {
         if (pending.size) await flush();
+        recent.clear();
         const rows = await remote.fetchAll();
         const fresh = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map()]));
         for (const [col, id, doc] of rows) fresh[col]?.set(id, doc);
         // Was noch unterwegs ist, gilt weiter als letzter Stand
-        for (const op of [...active.values(), ...pending.values()]) put(fresh[op.col], op.id, op.doc);
+        for (const op of [...recent.values(), ...active.values(), ...pending.values()]) put(fresh[op.col], op.id, op.doc);
         const first = !lastLoad;
         lastLoad = Date.now(); ready = true; offline = false;
         for (const c of COLLECTIONS) {
@@ -98,7 +100,7 @@ export function createStore({ remote, cache, newId, onStatus = () => {}, onError
     put(map, id, doc); emit(col);
     if (pending.size) { pending.set(key, op); await persist(); await flush(); return; } // Reihenfolge wahren
     active.set(key, op);
-    try { await push(op); } catch (e) {
+    try { await push(op); if (loading) recent.set(key, op); } catch (e) {
       if (isOffline(e)) { offline = true; pending.set(key, op); await persist(); status(); return; }
       if (map.get(id) === doc || (doc === null && !map.has(id))) { put(map, id, before || null); emit(col); }
       throw e;
@@ -126,6 +128,7 @@ export function createStore({ remote, cache, newId, onStatus = () => {}, onError
     /** Änderung eines anderen Geräts. */
     apply(col, id, doc) {
       if (!maps[col] || pending.has(keyOf(col, id)) || active.has(keyOf(col, id))) return;
+      if (loading) recent.set(keyOf(col, id), { col, id, doc });
       put(maps[col], id, doc); emit(col); persistSoon();
     },
     doc(path) {

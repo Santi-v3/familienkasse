@@ -11,11 +11,12 @@ const EUR = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' 
 const EUR0 = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 export const eur = (cents) => EUR.format((cents || 0) / 100);
 export const eurRound = (cents) => EUR0.format((cents || 0) / 100);
-/** "12,50" → 1250; akzeptiert Komma und Punkt. NaN bei ungültiger Eingabe. */
+/** "12,50" → 1250; akzeptiert Komma und Punkt, auch als Tausenderpunkt ("1.200"). NaN bei ungültiger Eingabe. */
 export function parseCents(input) {
   let s = String(input ?? '').trim().replace(/[€\s]/g, '');
   if (!s) return NaN;
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^-?\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');
   const n = Number(s);
   return Number.isFinite(n) ? Math.round(n * 100) : NaN;
 }

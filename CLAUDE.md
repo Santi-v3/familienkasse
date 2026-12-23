@@ -14,6 +14,7 @@ Haushaltskasse einer Familie als Web-App (GitHub Pages + Supabase). Kein Build-S
 - Alles aus der Datenbank mit `esc()` ins HTML setzen.
 - Vor jedem Push: `npm test` und `npx eslint .` (oder globales `eslint .`). `VERSION` in `js/version.js` erhöhen.
 - Ausprobieren ohne Anmeldung: `node tests/app/server.js` (erfundene Familie; mit `?admin` samt Dashboard). In der App selbst gibt es keine Demo.
+- Passwort vergessen: Mails erreichen nur Teammitglieder. Darum erstellt der Admin im Dashboard einen Link (`#passwort=…`, Funktion `reset-link`).
 - Admin ist, wessen Konto in der Tabelle `admins` steht. `admin_stats()` liefert nur Zahlen, nie Inhalte. Grenzen der Gratis-Tarife stehen in `js/limits.js`.
 
 ## Wächter (geplanter Durchlauf)

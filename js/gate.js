@@ -37,6 +37,9 @@ export function friendly(e) {
   if (/email not confirmed/i.test(m)) return 'Bitte zuerst die E-Mail bestätigen.';
   if (/signups? not allowed|signup is disabled/i.test(m)) return 'Neue Konten sind gerade ausgeschaltet. Frag die Person, die die Familienkasse eingerichtet hat.';
   if (/password/i.test(m) && /(6|8|short|weak|least)/i.test(m)) return 'Das Passwort ist zu kurz, bitte mindestens 8 Zeichen.';
+  if (/not authorized/i.test(m)) return 'An diese Adresse kann gerade keine E-Mail geschickt werden. Frag die Person, die die Familienkasse eingerichtet hat. Sie kann dir einen Link schicken.';
+  if (/email address.*invalid/i.test(m)) return 'Diese E-Mail-Adresse stimmt nicht. Bitte prüfen.';
+  if (/link is invalid|token has expired/i.test(m)) return 'Dieser Link gilt nicht mehr. Lass dir einen neuen schicken.';
   if (/rate limit|too many/i.test(m)) return 'Zu viele Versuche. Bitte ein paar Minuten warten.';
   if (isOffline(e)) return 'Keine Verbindung. Bitte Internet prüfen.';
   if (/invite/i.test(m)) return 'Diese Einladung gilt nicht mehr.';
@@ -86,7 +89,7 @@ const FORMS = {
   forgot: () => `<p class="lead">Wir schicken dir einen Link zum Zurücksetzen.</p>
     <form class="section" data-form="forgot">
       <div class="list">${EMAIL}</div>
-      <p class="section-foot">Kommt keine E-Mail an? Dann frag die Person, die die Familienkasse eingerichtet hat.</p>
+      <p class="section-foot">Kommt keine E-Mail an? Dann frag die Person, die die Familienkasse eingerichtet hat. Sie kann dir einen Link schicken.</p>
       ${submit('Link senden')}
     </form>
     <div class="gate-links"><button data-g="login">Zurück zur Anmeldung</button></div>`,
@@ -119,14 +122,27 @@ export function loginFlow(sb, invited) {
   });
 }
 
-export function newPasswordFlow(sb) {
+/** Link zum Zurücksetzen, den der Admin verschickt. Der Schlüssel steht hinter dem #, so landet er in keinem Protokoll. */
+export const resetLink = (token) => `${location.origin}${location.pathname}#passwort=${token}`;
+export const readReset = (hash) => /passwort=([\w-]{8,})/.exec(hash)?.[1] || '';
+
+/**
+ * Neues Passwort wählen, nach einem Link zum Zurücksetzen.
+ * @param {string} [token]  aus resetLink(); wird erst beim Speichern eingelöst, damit eine Link-Vorschau ihn nicht verbraucht
+ * @returns {Promise<boolean>}  false, wenn man lieber ohne neues Passwort weitermacht
+ */
+export function newPasswordFlow(sb, token = '') {
   return new Promise((resolve) => {
-    showGate(`<p class="lead">Wähle ein neues Passwort.</p>
-      <form class="section"><div class="list">${field('Passwort', 'type="password" id="gPw" autocomplete="new-password" minlength="8" required')}</div>${submit('Speichern')}</form>`);
+    showGate(`<p class="lead">Wähle ein neues Passwort. Damit meldest du dich ab jetzt überall an.</p>
+      <form class="section"><div class="list">${field('Passwort', 'type="password" id="gPw" autocomplete="new-password" minlength="8" placeholder="mind. 8 Zeichen" required')}</div>${submit('Speichern')}</form>
+      <div class="gate-links"><button data-skip>Abbrechen</button></div>`);
+    let open = Boolean(token);
+    const done = (saved) => { history.replaceState(null, '', location.pathname); resolve(saved); };
+    gate.onclick = (e) => { if (e.target.closest('[data-skip]')) done(false); };
     onSubmit(async () => {
+      if (open) { await run(sb.auth.verifyOtp({ token_hash: token, type: 'recovery' })); open = false; } // gilt nur einmal
       await run(sb.auth.updateUser({ password: $('#gPw', gate).value }));
-      history.replaceState(null, '', location.pathname);
-      resolve();
+      done(true);
     });
   });
 }
@@ -205,7 +221,7 @@ export const installFlow = () => new Promise((resolve) => {
   gate.onclick = (e) => { if (e.target.closest('[data-next]')) { gate.onclick = null; resolve(); } };
 });
 
-const noticeScreen = (title, text) => new Promise((resolve) => {
+export const noticeScreen = (title, text) => new Promise((resolve) => {
   showGate(`<div class="section center"><h2>${esc(title)}</h2><p class="lead">${esc(text)}</p><button class="btn primary wide" data-ok>Weiter</button></div>`);
   gate.onclick = (e) => { if (e.target.closest('[data-ok]')) { gate.onclick = null; resolve(); } };
 });

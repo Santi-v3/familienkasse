@@ -1,7 +1,8 @@
 /* Admin-Dashboard: Auslastung und Kosten rund um die App. Die Zahlen gibt die Datenbank nur Konten aus der Tabelle „admins“. */
 import { esc, icon } from './util.js';
 import { state } from './state.js';
-import { openSheet, refreshSheet, sheetOpen } from './ui.js';
+import { openSheet, refreshSheet, sheetOpen, alertBox, toast, share } from './ui.js';
+import { errorText } from './data.js';
 import { LIMITS, fill, keepAlive, lasts, runState, size, todo } from './limits.js';
 
 const REPO = 'Santi-v3/familienkasse';
@@ -49,6 +50,21 @@ export async function refreshAdmin() {
   if (button) button.disabled = false;
 }
 
+/** Jemand hat das Passwort vergessen: Link erstellen und selbst verschicken. */
+export async function sendResetLink() {
+  const email = await alertBox({
+    title: 'Passwort zurücksetzen', message: 'Mit welcher E-Mail meldet sich die Person an?', input: '', type: 'email', placeholder: 'name@beispiel.de',
+    buttons: [{ label: 'Abbrechen', value: null }, { label: 'Link erstellen', value: true, style: 'strong' }],
+  });
+  if (!email) return;
+  let url;
+  try { url = await state.backend.admin.resetLink(email); } catch (e) { toast(errorText(e)); return; }
+  if (!url) { toast('Mit dieser E-Mail gibt es kein Konto.'); return; }
+  const text = `Hier kannst du ein neues Passwort für die Familienkasse wählen. Der Link gilt eine Stunde und nur einmal:\n${url}`;
+  // Teilen klappt auf dem iPhone nur direkt nach einem Fingertipp, darum der Zwischenschritt
+  if (await alertBox({ title: 'Link ist fertig', message: 'Schick ihn nur an die Person selbst: Wer ihn hat, kommt in ihr Konto.', buttons: [{ label: 'Abbrechen', value: null }, { label: 'Verschicken', value: true, style: 'strong' }] })) share({ text }, text, 'Link kopiert, jetzt z. B. in WhatsApp einfügen');
+}
+
 /* ---------- Zeichnen ---------- */
 const section = (title, rows, foot = '') => `<div class="section"><div class="section-head"><h2>${title}</h2></div><div class="list">${rows}</div>${foot ? `<p class="section-foot">${foot}</p>` : ''}</div>`;
 const missing = '<div class="cell"><span class="muted">Gerade nicht erreichbar.</span></div>';
@@ -87,6 +103,7 @@ function body() {
       + (signupOpen === undefined ? '' : row('Registrierung', badge(signupOpen ? { text: 'offen', level: 'soon' } : { text: 'geschlossen', level: 'good' }), signupOpen ? 'Schließen, sobald alle dabei sind' : ''))
       + row('Automatische Sicherung', 'keine', 'nur mit Supabase Pro'),
     'Zur Sicherheit ab und zu in den Einstellungen „Als Tabelle exportieren“.')}
+    ${section('Hilfe für andere', `<button class="cell" data-act="admin-reset"><span class="cell-main"><span class="cell-title">Passwort zurücksetzen</span><span class="cell-sub">Link erstellen und verschicken</span></span>${icon('chevron', 'chev')}</button>`, 'Für alle, die ihr Passwort vergessen haben. Du siehst das Passwort dabei nicht.')}
     ${section('Direkt beim Anbieter', link('Datenverkehr', 'Supabase, 5 GB im Monat frei', LINKS.usage) + link('Tarif und Rechnungen', 'Supabase', LINKS.billing) + link('Alle Abläufe', 'GitHub Actions', LINKS.actions),
     `Datenverkehr und Rechnungen kann die App nicht selbst abfragen. Die 0 € gelten, weil Supabase und GitHub im Gratis-Tarif laufen. Tarif und Grenzen geprüft am ${LIMITS.checked}.`)}`;
 }

@@ -94,11 +94,12 @@ tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291; app/ startet d
    - Unter *URL Configuration* die Adresse der App als *Site URL* und als *Redirect URL* eintragen.
 5. **Veröffentlichen:** *Settings → Pages* öffnen und *Deploy from a branch* mit `main` und `/ (root)` wählen.
 6. **Mitteilungen einrichten** (optional): Unter *Edge Functions* auf *Deploy a new function → Via Editor*, als Namen `notify` eingeben, den Inhalt von [`supabase/functions/notify/index.ts`](supabase/functions/notify/index.ts) einfügen und *Deploy* drücken. Die Schlüssel erzeugt die Funktion selbst. Auf dem iPhone klappt es ab iOS 16.4 in der App vom Home-Bildschirm.
-7. **Familie einladen:**
+7. **Passwort-Hilfe einrichten** (optional): Genauso die Funktion `reset-link` anlegen, mit dem Inhalt von [`supabase/functions/reset-link/index.ts`](supabase/functions/reset-link/index.ts). Der Gratis-Mailversand von Supabase erreicht nur Teammitglieder. Hat jemand das Passwort vergessen, erstellt der Admin damit im Dashboard einen Link und verschickt ihn selbst.
+8. **Familie einladen:**
    - Konto erstellen und eine Gruppe anlegen.
    - Im Tab *Gruppe* auf *Mitglied einladen* tippen und den Link verschicken.
    - Wenn alle dabei sind, die Registrierung in Supabase schließen: *Allow new users to sign up* ausschalten.
-8. **Admin-Dashboard (optional):** Nach dem Erstellen des eigenen Kontos im *SQL Editor* ausführen: `insert into public.admins select id from auth.users where email = 'DEINE ADRESSE';`. Danach steht es unten in den Einstellungen, nur bei diesem Konto.
+9. **Admin-Dashboard (optional):** Nach dem Erstellen des eigenen Kontos im *SQL Editor* ausführen: `insert into public.admins select id from auth.users where email = 'DEINE ADRESSE';`. Danach steht es unten in den Einstellungen, nur bei diesem Konto.
 
 ## Entwickeln
 
