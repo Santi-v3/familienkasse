@@ -2,7 +2,7 @@
    Die KI bekommt keine Datenbank, sondern nur diese Werkzeuge. Gerechnet wird hier, mit
    denselben Funktionen wie in der App, damit im Chat nie andere Zahlen stehen als daneben. */
 import { CATEGORIES, category, eur, longDate, monthLabel, plain } from './util.js';
-import { balances, statement } from './money.js';
+import { balances, countsOn, statement } from './money.js';
 import { LAST_DAY, openIn, settledUntil } from './settle.js';
 import { addMonths, dateIn, monthOf, upcoming } from './series.js';
 import { findHelp } from './help.js';
@@ -90,7 +90,7 @@ function spending(book, a) {
     zeitraum: a.von || a.bis ? `${a.von || 'Anfang'} bis ${a.bis || 'heute'}` : 'alles bisher',
     anzahl: list.length, summe: money(total),
     ...(onlyItems ? { hinweis: 'Stand das Gesuchte nur als Artikel auf einem Bon, zählt hier nur dieser Artikel.' } : {}),
-    ...(byMonth.size > 1 ? { schnitt_pro_monat: money(Math.round(total / byMonth.size)), nach_monat: Object.fromEntries([...byMonth].sort((x, y) => y[0].localeCompare(x[0])).slice(0, 24).map(([ym, v]) => [monthLabel(ym), money(v)])) } : {}),
+    ...(byMonth.size > 1 ? { teuerster_monat: topMonth(byMonth), schnitt_pro_monat: money(Math.round(total / byMonth.size)), nach_monat: Object.fromEntries([...byMonth].sort((x, y) => y[0].localeCompare(x[0])).slice(0, 24).map(([ym, v]) => [monthLabel(ym), money(v)])) } : {}),
     ...(byCat.size ? { nach_kategorie: ranked(byCat) } : {}),
     ...(people.length ? { nach_person: Object.fromEntries(people.map((id) => [nameOf(book, id), { eigener_anteil: money(share.get(id) || 0), bezahlt_an_der_kasse: money(paid.get(id) || 0) }])) } : {}),
     ...count(sorted.map((e) => entry(book, e, max <= 3)), max, list.length),
@@ -137,14 +137,33 @@ function debts(book) {
   };
 }
 
-function monthly(book, a) {
+/** Warum steht jemand so da? Der Satz ist fertig: Plus und Minus deutet die KI sonst gern falsch herum. */
+function explain(book, a) {
   const id = personId(book, a.person || 'ich');
   if (!id) return { fehler: `Welche Person? Es gibt: ${book.people.map((p) => p.name).join(', ')}.` };
-  const ym = /^\d{4}-\d\d/.test(a.monat || '') ? a.monat.slice(0, 7) : monthOf(book.today);
-  const s = statement(book.expenses, book.payments, id, ym);
+  const name = nameOf(book, id); const you = id === book.me;
+  const ym = /^\d{4}-\d\d/.test(a.monat || '') ? a.monat.slice(0, 7) : '';
+  const own = (e) => e.shares?.[id] || 0;
+  const s = ym ? statement(book.expenses, book.payments, id, ym)
+    : { opening: 0, paid: sum(book.expenses.filter((e) => e.paidBy === id)), share: sum(book.expenses, own), closing: netNow(book)[id] || 0 };
+  const kinds = new Set(book.payments.filter((p) => (p.from === id || p.to === id) && (!ym || monthOf(countsOn(p)) === ym)).map((p) => (p.kind === 'income' ? 'Geldeingänge' : 'Geldübergaben')));
+  const how = [...kinds].sort().reverse().join(' und ') || 'Geldübergaben';
+  const open = ym ? [] : openNow(book).filter((t) => t.from === id || t.to === id);
+  const moved = s.closing - s.opening - s.paid + s.share;
+  const stands = (c) => (c < 0 ? `${you ? 'schuldest du' : `schuldet ${name}`} den anderen ${money(-c)}` : c > 0 ? `${you ? 'bekommst du' : `bekommt ${name}`} von den anderen ${money(c)}` : `${you ? 'bist du' : `ist ${name}`} quitt`);
+  const since = ym ? '' : settledUntil(book.expenses, book.payments) || '';
+  const top = book.expenses.filter((e) => e.paidBy !== id && own(e) > 0 && (ym ? monthOf(e.date) === ym : e.date > since)).sort((x, y) => own(y) - own(x)).slice(0, 3);
   return {
-    person: nameOf(book, id), monat: monthLabel(ym), stand_am_anfang: signedMoney(s.opening), fuer_alle_ausgelegt: money(s.paid), eigener_anteil: money(s.share),
-    geldbewegungen: signedMoney(s.closing - s.opening - s.paid + s.share), stand_am_ende: signedMoney(s.closing), erklaerung: 'Anfang + ausgelegt − eigener Anteil + Geldbewegungen = Ende. Plus bekommt Geld, Minus schuldet Geld.',
+    person: name, zeitraum: ym ? monthLabel(ym) : 'alles bisher',
+    satz: [
+      ...(ym ? [`Am Anfang von ${monthLabel(ym)} ${stands(s.opening)}.`] : []),
+      `${you ? 'Du hast' : `${name} hat`} ${money(s.paid)} für alle an der Kasse bezahlt. ${you ? 'Dein' : 'Der'} eigene${you ? 'r' : ''} Anteil an den Ausgaben ist ${money(s.share)}, das ist ${s.share > s.paid ? `${money(s.share - s.paid)} mehr` : s.share < s.paid ? `${money(s.paid - s.share)} weniger` : 'genauso viel'}.`,
+      ...(moved ? [moved > 0 ? `Durch ${how} sind ${you ? 'dir' : name} außerdem ${money(moved)} gutgeschrieben.`
+        : `Außerdem ${you ? 'hast du' : `hat ${name}`} ${money(-moved)} durch ${how} bekommen, das wird davon abgezogen.`] : []),
+      `Unterm Strich ${stands(s.closing)}${open.length > 1 ? `, nämlich: ${open.map((t) => owes(book, t)).join('; ')}` : ''}.`,
+    ].join(' '),
+    ...(top.length ? { groesste_anteile_an_dem_was_andere_bezahlt_haben: top.map((e) => `${e.title}, ${longDate(e.date).split(', ').pop()}: Anteil ${money(own(e))} von ${money(e.amount)}, bezahlt von ${nameOf(book, e.paidBy)}`) } : {}),
+    hinweis: `Gib den Satz sinngemäß weiter und vertausche nichts. ${you ? `Es geht um ${name} selbst: „Du …“.` : `Es geht um ${name}, nicht um die fragende Person. Schreib immer „${name}“, nicht „du“, „er“ oder „sie“.`}`,
   };
 }
 
@@ -158,7 +177,7 @@ const RUN = {
   ausgaben: spending,
   zahlungen: moves,
   schulden: debts,
-  abrechnung: monthly,
+  abrechnung: explain,
   dauerauftraege: (book) => ({ dauerauftraege: standing(book).map((s) => ({ titel: s.title, betrag: money(s.amount), tag_im_monat: s.day, wer: s.who, ...(s.until ? { endet_nach: monthLabel(s.until) } : {}) })) }),
   app_hilfe: (book, a) => { const found = findHelp(String(a.frage || '')); return found.length ? { hilfe: found.map((h) => `${h.title}: ${h.text}`) } : { hilfe: 'Dazu steht nichts in der Hilfe. Sag ehrlich, dass du es nicht weißt, und nenne „Fehler oder Wunsch melden“ in den Einstellungen.' }; },
 };
@@ -170,14 +189,14 @@ export const TOOLS = [
     ...RANGE,
     kategorien: { type: 'array', items: { type: 'string', enum: CATEGORIES.map((c) => c.name) }, description: 'nur diese Kategorien' },
     suche: text('Wort aus Titel, Notiz oder Artikel auf dem Bon, z. B. Edeka oder Milch'),
-    bezahlt_von: text('nur, was diese Person an der Kasse bezahlt hat'),
+    bezahlt_von: text('nur, was diese Person an der Kasse bezahlt hat. Weglassen bei „Was hat Papa ausgegeben?“: Das ist sein eigener Anteil, siehe nach_person.'),
     beteiligt: text('nur Ausgaben, an denen diese Person einen Anteil hat'),
     anlass: text('nur dieser Anlass, z. B. ein Urlaub'),
     sortierung: { type: 'string', enum: Object.keys(SORTS) },
     anzahl: { type: 'integer', description: 'so viele einzelne Einträge zeigen, höchstens 25. Bei 3 oder weniger stehen auch die Artikel vom Bon dabei.' },
   }),
   tool('schulden', 'Wer schuldet gerade wem wie viel, Kontostand jeder Person, bis wann alles beglichen ist, Abrechnungstag.'),
-  tool('abrechnung', 'Erklärt, wie der Stand einer Person in einem Monat zustande kommt.', { person: text('Name'), monat: text('JJJJ-MM; weglassen: dieser Monat') }, ['person']),
+  tool('abrechnung', 'Erklärt, warum eine Person Geld schuldet oder bekommt, mit den größten Posten.', { person: text('Name'), monat: text('JJJJ-MM, nur wenn nach einem Monat gefragt ist; weglassen: alles bisher') }, ['person']),
   tool('zahlungen', 'Geldübergaben zwischen Personen (Schulden zurückgezahlt) und Geldeingänge wie Kindergeld.', { ...RANGE, person: text('nur mit dieser Person'), anzahl: { type: 'integer' } }),
   tool('dauerauftraege', 'Was sich jeden Monat von selbst einträgt, mit Betrag und Tag.'),
   tool('app_hilfe', 'Anleitung zur App: Wie geht etwas, wo finde ich was, was bedeutet etwas? Vor jeder Antwort zur Bedienung benutzen.', { frage: text('die Frage in Stichwörtern, z. B. Bon scannen') }, ['frage']),
@@ -192,20 +211,28 @@ export function lookup(book, name, args) {
   try { return JSON.stringify(run(book, a && typeof a === 'object' ? a : {})); } catch (e) { console.error(e); return JSON.stringify({ fehler: 'Das ließ sich nicht nachschlagen.' }); }
 }
 
+/** Der Monat mit den meisten Ausgaben, über alle Monate. */
+const topMonth = (byMonth) => { const [ym, v] = [...byMonth].sort((a, b) => b[1] - a[1])[0]; return `${monthLabel(ym)}: ${money(v)}`; };
+
 /** Die Lage in Kürze: Damit klappen die häufigsten Fragen ohne Nachschlagen. */
 export function briefing(book) {
   const ym = monthOf(book.today); const last = addMonths(ym, -1);
   const inMonth = (m) => book.expenses.filter((e) => monthOf(e.date) === m);
-  const month = (m) => { const list = inMonth(m); return `${monthLabel(m)}: ${money(sum(list))} (${list.length} Ausgaben)${book.me && list.length ? `, Anteil von ${nameOf(book, book.me)} ${money(sum(list, (e) => e.shares?.[book.me] || 0))}` : ''}`; };
+  const month = (m) => { const list = inMonth(m); return `${monthLabel(m)}: ${money(sum(list))} (${list.length} Ausgaben)${book.me && list.length ? `. Davon hat ${nameOf(book, book.me)} selbst ${money(sum(list, (e) => e.shares?.[book.me] || 0))} ausgegeben (eigener Anteil) und ${money(sum(list.filter((e) => e.paidBy === book.me)))} an der Kasse für alle bezahlt (nicht zusammenzählen)` : ''}`; };
   const weekday = (new Date(`${book.today}T12:00:00`).getDay() + 6) % 7; // Montag ist 0
   const open = openNow(book);
+  const mine = open.filter((t) => t.from === book.me || t.to === book.me); const net = netNow(book)[book.me] || 0;
+  const all = new Map();
+  for (const e of book.expenses) all.set(monthOf(e.date), (all.get(monthOf(e.date)) || 0) + e.amount);
   return [
     `Heute ist ${longDate(book.today)} (${book.today}). Diese Woche begann am ${shift(book.today, -weekday)}. Letzter Monat: ${last}-01 bis ${dateIn(last, LAST_DAY)}.`,
-    `Es fragt: ${book.me ? nameOf(book, book.me) : 'unbekannt'}.`,
+    `Es fragt: ${book.me ? `${nameOf(book, book.me)}. „Ich“ und „du“ meinen also ${nameOf(book, book.me)}` : 'unbekannt'}.`,
     `Gruppe „${book.group}“: ${book.people.filter((p) => p.active).map((p) => p.name).join(', ')}.${book.people.some((p) => !p.active) ? ` Nicht mehr dabei: ${book.people.filter((p) => !p.active).map((p) => p.name).join(', ')}.` : ''}`,
     ...(book.occasions.length ? [`Anlässe: ${book.occasions.map((o) => o.name).join(', ')}.`] : []),
-    `Offen: ${open.length ? `${open.map((t) => owes(book, t)).join('; ')}.` : 'nichts, alle sind quitt.'}`,
+    `Offen: ${open.length ? `${open.map((t) => owes(book, t)).join('; ')}.` : 'nichts, alle sind quitt.'}${mine.length > 1 && net ? ` ${nameOf(book, book.me)} schuldet zusammen ${money(sum(mine.filter((t) => t.from === book.me)))} und bekommt zusammen ${money(sum(mine.filter((t) => t.to === book.me)))}. Unterm Strich ${net < 0 ? 'schuldet' : 'bekommt'} ${nameOf(book, book.me)} also ${money(Math.abs(net))}.` : ''}`,
     `${month(ym)}. ${month(last)}.`,
+    // Ohne die Liste vergleicht die KI nur die Monate, die sie gerade kennt
+    ...(all.size > 1 ? [`Ausgaben je Monat: ${[...all].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 24).map(([m, v]) => `${monthLabel(m)} ${money(v)}`).join('; ')}. Am meisten von allen: ${topMonth(all)}.`] : []),
     ...(book.expenses.length ? [`Erster Eintrag am ${book.expenses.reduce((min, e) => (e.date < min ? e.date : min), book.today)}, insgesamt ${book.expenses.length} Ausgaben.`] : ['Es gibt noch keine Ausgaben.']),
   ].join('\n');
 }

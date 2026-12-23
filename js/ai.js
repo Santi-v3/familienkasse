@@ -15,18 +15,21 @@ export function amountsIn(text) {
   }
   return found;
 }
-/** Beträge, die weder in den Quellen stehen noch Summe oder Differenz von zweien daraus sind. Gerundete ganze Euro sind in Ordnung. */
+/**
+ * Beträge, die weder in den Quellen stehen noch der Unterschied zwischen zweien daraus sind. Gerundete ganze Euro sind in Ordnung.
+ * Selbst gebildete Summen gelten nicht: Die KI zählt sonst Dinge zusammen, die nicht zusammengehören.
+ */
 export function strayAmounts(text, sources) {
   const known = [...new Set(sources.flatMap(amountsIn))];
   const set = new Set(known);
   return [...new Set(amountsIn(text))].filter((c) => c && !set.has(c)
     && !(c % 100 === 0 && known.some((k) => Math.abs(k - c) < 100))
-    && !known.some((k) => set.has(c - k) || set.has(c + k)));
+    && !known.some((k) => set.has(c + k)));
 }
 
 /** Entfernt Formatierung, die der Chat nicht zeigt. */
 export const tidy = (text) => String(text ?? '')
-  .replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').replace(/^\s*[*•-]\s+/gm, '– ').replace(/[   ]/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  .replace(/<think>[\s\S]*?<\/think>/g, '').replace(/\*\*|__|`/g, '').replace(/^#+\s*/gm, '').replace(/^\s*[*•-]\s+/gm, '– ').replace(/[   ]/g, ' ').replace(/\u2011/g, '-').replace(/ +$/gm, '').replace(/\n{3,}/g, '\n\n').trim();
 
 /**
  * @param {{ question: string, history: { role: 'user'|'assistant', content: string }[], book: import('./lookup.js').Book,

@@ -44,8 +44,14 @@ test('Nachschlagen: Steht etwas nur auf dem Bon, zählt nur der Artikel', () => 
 
 test('Nachschlagen: Schulden, Abrechnung, Zahlungen und Daueraufträge', () => {
   assert.deepEqual(see('schulden').offen, ['Mama schuldet Papa 20,00 €', 'Emil schuldet Mama 10,00 €']);
-  const b = see('abrechnung', { person: 'ich', monat: '2026-10' });
-  assert.deepEqual([b.stand_am_anfang, b.fuer_alle_ausgelegt, b.eigener_anteil, b.geldbewegungen, b.stand_am_ende], ['0,00 €', '60,00 €', '30,00 €', '-5,00 €', '+25,00 €']);
+  // Der fertige Satz: Aus nackten Plus- und Minuszahlen machte die KI das Gegenteil
+  const all = see('abrechnung', { person: 'ich' });
+  assert.equal(all.satz, 'Du hast 90,00 € für alle an der Kasse bezahlt. Dein eigener Anteil an den Ausgaben ist 95,00 €, das ist 5,00 € mehr. Außerdem hast du 5,00 € durch Geldübergaben bekommen, das wird davon abgezogen. Unterm Strich schuldest du den anderen 10,00 €, nämlich: Mama schuldet Papa 20,00 €; Emil schuldet Mama 10,00 €.');
+  assert.match(all.hinweis, /„Du …“\.$/);
+  assert.match(see('abrechnung', { person: 'Papa' }).hinweis, /Schreib immer „Papa“, nicht „du“/);
+  assert.deepEqual(all.groesste_anteile_an_dem_was_andere_bezahlt_haben, ['Tanken, 20. November 2026: Anteil 35,00 € von 70,00 €, bezahlt von Papa', 'Edeka, 3. November 2026: Anteil 20,00 € von 40,00 €, bezahlt von Papa']);
+  assert.match(see('abrechnung', { person: 'Papa', monat: '2026-10' }).satz, /^Am Anfang von Oktober 2026 ist Papa quitt\. Papa hat 0,00 € .* sind Papa außerdem 5,00 € gutgeschrieben\. Unterm Strich schuldet Papa den anderen 25,00 €\.$/);
+  assert.match(see('abrechnung', { person: 'Emil', monat: null }).satz, /Unterm Strich schuldet Emil den anderen 10,00 €/);
   assert.equal(see('zahlungen', { person: 'Papa' }).eintraege[0].art, 'Geldübergabe');
   assert.deepEqual(see('dauerauftraege').dauerauftraege, [{ titel: 'Internet', betrag: '39,99 €', tag_im_monat: 3, wer: 'Papa bezahlt' }]);
 });
@@ -73,7 +79,8 @@ test('Lage: wer fragt, was offen ist und die Monate', () => {
   const facts = briefing(book);
   assert.match(facts, /Mittwoch, 23\. Dezember 2026 \(2026-12-23\)\. Diese Woche begann am 2026-12-21\. Letzter Monat: 2026-11-01 bis 2026-11-30/);
   assert.match(facts, /Es fragt: Mama/);
-  assert.match(facts, /Dezember 2026: 30,00 € \(1 Ausgaben\), Anteil von Mama 10,00 €\. November 2026: 110,00 €/);
+  assert.match(facts, /Emil schuldet Mama 10,00 €\. Mama schuldet zusammen 20,00 € und bekommt zusammen 10,00 €\. Unterm Strich schuldet Mama also 10,00 €\./);
+  assert.match(facts, /Dezember 2026: 30,00 € \(1 Ausgaben\)\. Davon hat Mama selbst 10,00 € ausgegeben \(eigener Anteil\) und 30,00 € an der Kasse für alle bezahlt \(nicht zusammenzählen\)\. November 2026: 110,00 €/);
   assert.match(briefing({ ...book, expenses: [], payments: [] }), /Es gibt noch keine Ausgaben/);
 });
 
@@ -127,7 +134,8 @@ test('Beträge erkennen und prüfen', () => {
   const known = ['Summe 110,00 €, Papa 70,25 €'];
   assert.deepEqual(strayAmounts('Es waren 110,00 €.', known), []);
   assert.deepEqual(strayAmounts('Rund 70 €.', known), []); // gerundet
-  assert.deepEqual(strayAmounts('39,75 € mehr als Papa, zusammen 180,25 €', known), []); // Differenz und Summe
+  assert.deepEqual(strayAmounts('39,75 € mehr als Papa', known), []); // Unterschied
+  assert.deepEqual(strayAmounts('Zusammen 180,25 €', known), [18025]); // selbst zusammengezählt: Das ergab schon Unsinn wie Anteil plus Kassenbetrag
   assert.deepEqual(strayAmounts('Es waren 99,99 €.', known), [9999]);
 });
 
@@ -181,4 +189,12 @@ test('App-Hilfe: findet das Richtige, und jede Bezeichnung steht so in der App',
   const own = ['help.js', 'answers.js', 'lookup.js', 'einstein.js'];
   const app = readdirSync(new URL('../js/', import.meta.url)).filter((f) => !own.includes(f)).map((f) => readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8')).join('\n') + readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   for (const h of HELP) for (const [, label] of h.text.matchAll(/„([^“]+)“/g)) assert.ok(new RegExp(`['">}]${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['"<]`).test(app), `„${label}“ (${h.title}) gibt es in der App nicht`);
+});
+
+test('Einstein kennt den teuersten Monat über alle Monate, nicht nur die letzten zwei', () => {
+  const e = (date, amount) => ({ id: date, title: 'x', category: 'sonstiges', date, amount, paidBy: book.me, shares: { [book.me]: amount } });
+  const b = { ...book, today: '2026-12-23', payments: [], expenses: [e('2026-08-10', 147257), e('2026-11-10', 50309), e('2026-12-10', 65944)] };
+  assert.match(briefing(b), /Am meisten von allen: August 2026: 1\.472,57\s€/);
+  assert.match(JSON.parse(lookup(b, 'ausgaben', {})).teuerster_monat, /^August 2026/);
+  assert.doesNotMatch(briefing({ ...b, expenses: [e('2026-12-10', 100)] }), /je Monat/);
 });
