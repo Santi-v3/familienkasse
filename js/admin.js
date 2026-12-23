@@ -1,0 +1,92 @@
+/* Admin-Dashboard: Auslastung und Kosten rund um die App. Die Zahlen gibt die Datenbank nur Konten aus der Tabelle „admins“. */
+import { esc, icon } from './util.js';
+import { state } from './state.js';
+import { openSheet, refreshSheet, sheetOpen } from './ui.js';
+import { LIMITS, fill, keepAlive, lasts, runState, size, todo } from './limits.js';
+
+const REPO = 'Santi-v3/familienkasse';
+const LINKS = {
+  usage: 'https://supabase.com/dashboard/org/_/usage',
+  billing: 'https://supabase.com/dashboard/org/_/billing',
+  actions: `https://github.com/${REPO}/actions`,
+};
+let data = null; // null = lädt noch
+let loadedAt = 0;
+
+export function openAdmin() {
+  if (!state.isAdmin) return;
+  openSheet({ id: 'admin', title: 'Admin-Dashboard', left: 'Schließen', right: 'Neu laden', rightAct: 'admin-refresh', body });
+  if (!data || Date.now() - loadedAt > 5 * 60e3) refreshAdmin();
+}
+
+async function readGithub() {
+  const get = async (path) => {
+    const r = await fetch(`https://api.github.com/repos/${REPO}${path}`);
+    if (!r.ok) throw new Error(`GitHub antwortet mit ${r.status}`);
+    return r.json();
+  };
+  const last = async (path) => (await get(`/actions/${path}`)).workflow_runs[0];
+  const [repo, { workflows }, tests, awake, pages] = await Promise.all([
+    get(''), get('/actions/workflows'), last('workflows/ci.yml/runs?branch=main&per_page=1'), last('workflows/keepalive.yml/runs?per_page=1'), last('runs?event=dynamic&per_page=1'),
+  ]);
+  const withDate = (s, run) => ({ ...s, at: run?.updated_at });
+  return {
+    bytes: repo.size * 1024,
+    pages: withDate(runState(pages), pages), tests: withDate(runState(tests), tests),
+    awake: withDate(keepAlive(workflows.find((w) => w.path.endsWith('/keepalive.yml')), awake), awake),
+  };
+}
+export async function refreshAdmin() {
+  const button = document.querySelector('#sheetRight');
+  if (button) button.disabled = true;
+  const { admin } = state.backend;
+  const [stats, github, signupOpen] = (await Promise.allSettled([admin.stats(), readGithub(), admin.signupOpen()]))
+    .map((r) => { if (r.status === 'rejected') console.error(r.reason); return r.value; });
+  data = { stats, github, signupOpen };
+  loadedAt = Date.now();
+  if (!sheetOpen('admin')) return;
+  refreshSheet();
+  if (button) button.disabled = false;
+}
+
+/* ---------- Zeichnen ---------- */
+const section = (title, rows, foot = '') => `<div class="section"><div class="section-head"><h2>${title}</h2></div><div class="list">${rows}</div>${foot ? `<p class="section-foot">${foot}</p>` : ''}</div>`;
+const missing = '<div class="cell"><span class="muted">Gerade nicht erreichbar.</span></div>';
+const when = (iso) => (iso ? new Date(iso).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
+const row = (title, value, sub = '') => `<div class="cell"><span class="cell-main"><span class="cell-title wrap">${title}</span>${sub ? `<span class="cell-sub">${sub}</span>` : ''}</span><span class="cell-value">${value}</span></div>`;
+const badge = ({ text, level }) => `<span class="ad-state ${level}">${esc(text)}</span>`;
+const link = (title, sub, url) => `<a class="cell" href="${url}" target="_blank" rel="noopener"><span class="cell-main"><span class="cell-title">${title}</span><span class="cell-sub">${sub}</span></span>${icon('chevron', 'chev')}</a>`;
+function meter(title, used, limit, more = '') {
+  const f = fill(used, limit);
+  return `<div class="cell ad-meter"><p><b>${title}</b><span>${f.text}</span></p>
+    <div role="img" aria-label="${title}: ${f.text} belegt"><i class="${f.level === 'ok' ? '' : `ad-${f.level}`}" style="width:${f.percent}%"></i></div>
+    <p class="cell-sub"><span>${size(used)} von ${size(limit)}</span><span>${more}</span></p></div>`;
+}
+
+function top() {
+  const { stats, github } = data;
+  const [first, ...rest] = todo(data);
+  const card = (level, name, title, text) => `<div class="ad-top"><span class="icon ad-${level}">${icon(name)}</span><span><b>${title}</b><span>${text}</span></span></div>`;
+  if (first) return card(first.level, 'bell', first.level === 'now' ? 'Jetzt handeln' : 'Bald ansehen', [first, ...rest].map((x) => `<span>${esc(x.text)}</span>`).join(''));
+  if (!stats && !github) return card('wait', 'dots', 'Gerade nicht erreichbar', 'Prüfe dein Internet und tippe auf „Neu laden“.');
+  if (!stats || !github) return card('wait', 'dots', 'Nicht alles geladen', 'Was da ist, sieht gut aus. Tippe später auf „Neu laden“.');
+  return card('ok', 'check', 'Alles im grünen Bereich', 'Du musst nichts aufstocken.');
+}
+
+function body() {
+  if (!data) return '<div class="ad-top"><span class="icon ad-wait">' + icon('dots') + '</span><span><b>Lade …</b><span>Zahlen von Datenbank und GitHub</span></span></div>';
+  const { stats: s, github: g, signupOpen } = data;
+  const tile = (value, text) => `<div class="ad-tile"><b>${value}</b><span>${text}</span></div>`;
+  return `${top()}
+    <div class="ad-tiles">${tile('0 €', 'Kosten im Monat')}${s ? tile(s.users, s.users === 1 ? 'Konto' : 'Konten') + tile(s.entries, s.entries === 1 ? 'Eintrag' : 'Einträge') + tile(s.devices, 'Geräte mit Mitteilungen') : ''}</div>
+    ${section('Speicher', s ? meter('Datenbank', s.dbBytes, LIMITS.db) + meter(`Fotos (${s.files})`, s.fileBytes, LIMITS.files, lasts(s.fileBytes, LIMITS.files, s.fileBytes30)) : missing,
+    `Eine leere Datenbank belegt schon rund 25 MB. Zum Aufstocken gibt es Supabase Pro für ${LIMITS.proPrice} im Monat: 8 GB Datenbank und 100 GB Fotos.`)}
+    ${section('GitHub', g ? row('App veröffentlicht', badge(g.pages), when(g.pages.at)) + row('Automatische Tests', badge(g.tests), when(g.tests.at)) + row('Datenbank wach halten', badge(g.awake), when(g.awake.at) || 'läuft alle 3 Tage') + meter('Projektgröße', g.bytes, LIMITS.site) : missing,
+    'GitHub Actions und die Webseite kosten nichts, solange das Projekt öffentlich ist.')}
+    ${section('Betrieb', (s ? row('Offene Meldungen', s.reports) + row('Abstürze', s.crashes7, 'letzte 7 Tage') + row('Gruppen', s.groups) + row('Aktive Konten', `${s.active30} von ${LIMITS.users.toLocaleString('de-DE')}`, 'letzte 30 Tage') : missing)
+      + (signupOpen === undefined ? '' : row('Registrierung', badge(signupOpen ? { text: 'offen', level: 'soon' } : { text: 'geschlossen', level: 'good' }), signupOpen ? 'Schließen, sobald alle dabei sind' : ''))
+      + row('Automatische Sicherung', 'keine', 'nur mit Supabase Pro'),
+    'Zur Sicherheit ab und zu in den Einstellungen „Als Tabelle exportieren“.')}
+    ${section('Direkt beim Anbieter', link('Datenverkehr', 'Supabase, 5 GB im Monat frei', LINKS.usage) + link('Tarif und Rechnungen', 'Supabase', LINKS.billing) + link('Alle Abläufe', 'GitHub Actions', LINKS.actions),
+    `Datenverkehr und Rechnungen kann die App nicht selbst abfragen. Die 0 € gelten, weil Supabase und GitHub im Gratis-Tarif laufen. Tarif und Grenzen geprüft am ${LIMITS.checked}.`)}`;
+}

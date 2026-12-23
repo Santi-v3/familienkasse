@@ -390,7 +390,6 @@ export async function saveEditor() {
     updatedAt: now, updatedBy: state.uid || '',
   };
   if (repeat) { doc.repeat = repeat; if ($('#eUntil').value) doc.until = $('#eUntil').value; }
-  if (ex.demo) doc.demo = true;
 
   $('#sheetRight').disabled = true;
   const ok = E.existing && templateOf(state.expenses, ex) ? await saveInSeries('expenses', ex, doc) : await save('expenses', id, doc);

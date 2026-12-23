@@ -390,5 +390,42 @@ do $$ declare f text; begin
   end loop;
 end $$;
 
+-- ---------------------------------------------------------------------------
+-- Admin-Dashboard: Auslastung der App, nur Zahlen, nie Inhalte
+-- ---------------------------------------------------------------------------
+-- Wer Admin ist, hängt am Konto und nicht an der E-Mail-Adresse: Adressen werden bei der
+-- Registrierung nicht bestätigt. Eintragen geht nur hier in der Datenbank, einmalig:
+--   insert into public.admins select id from auth.users where email = 'DEINE ADRESSE';
+create table if not exists public.admins (user_id uuid primary key references auth.users(id) on delete cascade);
+alter table public.admins enable row level security;
+revoke all on public.admins from anon, authenticated;
+
+create or replace function public.is_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.admins where user_id = auth.uid());
+$$;
+
+create or replace function public.admin_stats()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.is_admin() then raise exception 'admins only' using errcode = '42501'; end if;
+  return jsonb_build_object(
+    'dbBytes',     (select sum(pg_catalog.pg_database_size(oid)) from pg_catalog.pg_database),
+    'fileBytes',   (select coalesce(sum((metadata->>'size')::bigint), 0) from storage.objects),
+    'fileBytes30', (select coalesce(sum((metadata->>'size')::bigint), 0) from storage.objects where created_at > now() - interval '30 days'),
+    'files',       (select count(*) from storage.objects),
+    'users',       (select count(*) from auth.users),
+    'active30',    (select count(distinct user_id) from auth.sessions where greatest(created_at, updated_at, refreshed_at at time zone 'utc') > now() - interval '30 days'),
+    'groups',      (select count(*) from public.households),
+    'entries',     (select count(*) from public.docs where col in ('expenses', 'payments')),
+    'devices',     (select count(*) from public.push_subscriptions),
+    'reports',     (select count(*) from public.feedback where kind <> 'crash' and status in ('open', 'working')),
+    'crashes7',    (select count(*) from public.feedback where kind = 'crash' and created_at > now() - interval '7 days'));
+end $$;
+revoke all on function public.is_admin()    from public, anon;
+revoke all on function public.admin_stats() from public, anon;
+grant execute on function public.is_admin()    to authenticated;
+grant execute on function public.admin_stats() to authenticated;
+
 -- Dieser Schlüssel gehört in die Umgebung des Claude-Wächters (Variable WATCH_KEY)
 select value #>> '{}' as watch_key from public.app_secrets where name = 'watch_key';

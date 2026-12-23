@@ -4,8 +4,6 @@
 
 Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. Man trägt Ausgaben ein, teilt sie fair auf, scannt Kassenbons und sieht jederzeit, wer wem wie viel schuldet. Die App ist für iPhone und iPad gebaut und lässt sich wie eine App auf den Home-Bildschirm legen. Sie läuft dann im Vollbild und bleibt angemeldet. Große Schrift und klare Beschriftungen machen sie auch für ältere Familienmitglieder leicht bedienbar.
 
-**[Demo mit Beispieldaten ansehen](https://santi-v3.github.io/familienkasse/?demo)**: ohne Anmeldung, nichts wird gespeichert.
-
 <p>
   <img src="docs/willkommen.jpg" width="160" alt="Begrüßung durch Einstein mit Neuigkeiten">
   <img src="docs/uebersicht.jpg" width="160" alt="Übersicht mit eigenem Stand">
@@ -62,17 +60,19 @@ js/
   greeting.js   Begrüßung: Miauen, Neuigkeiten    story.js      was neu ist, seit man weg war
   talk.js       Einstein antippen: er redet      swipe.js      Wischgesten (schließen, zurück)
   gate.js       Anmelden, Einladung annehmen, Gruppe anlegen
-  backend.js    Supabase: Start, Gruppen, Daten, Fotos; Demo-Modus
+  backend.js    Supabase: Start, Gruppen, Daten, Fotos
   money.js      Rechenlogik          \
   series.js     Daueraufträge         |
   receipt.js    Bon-Parser            | pur und
   einstein.js   Sätze von Einstein    | getestet
-  ring.js       Ring: Rechnen + Animation |
+  limits.js     Auslastung, Grenzen   |
   store.js      Cache, Warteschlange /
+  ring.js       Ring: oben rechnen (getestet), unten zeichnen und animieren
+  admin.js      Admin-Dashboard: Speicher, Kosten, GitHub (nur für Admin-Konten)
 supabase.sql    Tabellen, Zugriffsregeln (RLS), Funktionen
 supabase/functions/notify/   Versand der Mitteilungen (Web Push ohne Bibliotheken)
 tools/          erzeugt Maskottchen, App-Symbole und Anleitungsvideo
-tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291
+tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291; app/ startet die App mit erfundener Familie
 ```
 
 ### Ein paar Details
@@ -97,11 +97,12 @@ tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291
    - Konto erstellen und eine Gruppe anlegen.
    - Im Tab *Gruppe* auf *Mitglied einladen* tippen und den Link verschicken.
    - Wenn alle dabei sind, die Registrierung in Supabase schließen: *Allow new users to sign up* ausschalten.
+8. **Admin-Dashboard (optional):** Nach dem Erstellen des eigenen Kontos im *SQL Editor* ausführen: `insert into public.admins select id from auth.users where email = 'DEINE ADRESSE';`. Danach steht es unten in den Einstellungen, nur bei diesem Konto.
 
 ## Entwickeln
 
 ```bash
-python3 -m http.server 8000     # dann http://localhost:8000/?demo öffnen
+node tests/app/server.js        # App mit erfundener Familie, ohne Anmeldung: http://localhost:8000
 npm test                        # Tests
 npx eslint .                    # Code-Prüfung
 ```

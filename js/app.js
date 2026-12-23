@@ -16,6 +16,7 @@ import {
 import { send } from './push.js';
 import { openSheet, closeSheet, sheetOpen, refreshSheet, toast, promptBox, confirmBox, actionSheet, showPhoto } from './ui.js';
 import { save, patch, remove, errorText } from './data.js';
+import { openAdmin, refreshAdmin } from './admin.js';
 import { openSupport, sendReport, reportCrash } from './support.js';
 import { installGuide } from './install.js';
 import { greet, greeted, rememberName } from './greeting.js';
@@ -146,6 +147,8 @@ const actions = {
   'my-color': (el) => setMyColor(el.dataset.id),
   theme: (el) => { setPref('theme', el.dataset.id); applyTheme(); },
   support: openSupport,
+  admin: openAdmin,
+  'admin-refresh': refreshAdmin,
   'support-send': sendReport,
   password: changePassword,
   'delete-account': deleteAccount,
@@ -166,7 +169,6 @@ const actions = {
   'share-invite': shareInvite,
   'share-video': shareVideo,
   export: exportCsv,
-  'clear-demo': clearDemo,
   logout: async () => { if (await confirmBox('Abmelden?', 'Deine Daten bleiben gespeichert. Du kannst dich jederzeit wieder anmelden.', 'Abmelden')) state.backend.signOut(); },
 };
 document.addEventListener('click', (ev) => {
@@ -237,9 +239,7 @@ const openAmount = (id) => { const c = currentBalances()[id] || 0; return c ? `E
 
 /** Ruft eine Gruppen-Funktion auf; meldet Fehler verständlich. @returns {Promise<any>} false bei Fehler */
 async function inGroup(action, ...args) {
-  const fn = state.backend.group[action];
-  if (!fn) { toast('In der Demo nicht möglich'); return false; }
-  try { return (await fn(...args)) ?? true; } catch (e) { console.error(e); toast(friendly(e)); return false; }
+  try { return (await state.backend.group[action](...args)) ?? true; } catch (e) { console.error(e); toast(friendly(e)); return false; }
 }
 function switchGroup() {
   openSheet({
@@ -257,7 +257,7 @@ async function createGroup() {
 }
 async function openInvite() {
   const text = await promptBox('Einladungslink einfügen', '', 'Öffnen', 'https://…', 'Kopiere den Link aus der Nachricht und füge ihn hier ein.');
-  if (text && (await inGroup('join', text)) === false && state.backend.group.join) toast('Das ist kein Einladungslink.');
+  if (text && (await inGroup('join', text)) === false) toast('Das ist kein Einladungslink.');
 }
 async function leaveGroup() {
   const others = state.members.filter((m) => hasAccount(m) && m.userId !== state.uid).length;
@@ -324,7 +324,6 @@ async function share(data, fallbackText, doneMsg) {
   try { await navigator.clipboard.writeText(fallbackText); toast(doneMsg); } catch { toast('Teilen ist hier nicht möglich.'); }
 }
 function shareInvite() {
-  if (!state.backend.inviteLink) { toast('In der Demo nicht möglich'); return; }
   const text = `Komm in unsere Gruppe „${state.household.name}“ in der Familienkasse. Tippe auf den Link und erstelle dein Konto, dann bist du dabei:\n${state.backend.inviteLink(state.household)}`;
   share({ text }, text, 'Einladung kopiert, jetzt z. B. in WhatsApp einfügen');
 }
@@ -352,14 +351,6 @@ function exportCsv() {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   toast(`${rows.length - 1} Einträge exportiert`);
-}
-async function clearDemo() {
-  if (!(await confirmBox('Beispieldaten entfernen?', 'Alle Beispiel-Einträge, -Personen und -Anlässe werden gelöscht. Eure eigenen Einträge bleiben.', 'Entfernen', true))) return;
-  for (const col of ['expenses', 'payments']) for (const x of state[col].filter((y) => y.demo)) await remove(col, x.id);
-  const used = (id) => state.expenses.some((e) => !e.demo && (e.paidBy === id || e.shares?.[id])) || state.payments.some((p) => !p.demo && (p.from === id || p.to === id));
-  for (const m of state.members.filter((x) => x.demo && x.userId !== state.uid && !used(x.id))) await remove('members', m.id);
-  for (const g of state.groups.filter((x) => x.demo && !state.expenses.some((e) => !e.demo && e.group === x.id))) await remove('groups', g.id);
-  toast('Beispieldaten entfernt');
 }
 
 /* ---------- Entwurf beim Verlassen merken ---------- */
@@ -402,6 +393,7 @@ async function start() {
   }
   changed();
   refreshPush();
+  backend.admin?.check().then((yes) => { state.isAdmin = yes === true; changed(); }, () => {}); // offline: kein Dashboard
 }
 // Bleibt die App über Nacht offen, beim Zurückkehren Datum und fällige Daueraufträge auffrischen
 // und Einstellungen der Gruppe nachladen (sie laufen nicht über die Live-Daten).

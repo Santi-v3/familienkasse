@@ -5,11 +5,9 @@
  *   store.collection(name).onSnapshot(fn)   – Live-Liste
  *   store.doc('name/id').set / update / delete
  * Zwischenspeicher und Warteschlange für unterwegs stecken in store.js. Dahinter liegt eine Tabelle `docs` (siehe supabase.sql), geschützt per Row Level Security.
- * Mit ?demo in der Adresse läuft dieselbe Schnittstelle rein im Browser mit Beispieldaten.
  */
-import { store as local, today, uid as newUid } from './util.js';
-import { addMonths, dateIn, monthOf } from './series.js';
-import { COLLECTIONS, createStore, isOffline, withTimeout } from './store.js';
+import { store as local, uid as newUid } from './util.js';
+import { createStore, isOffline, withTimeout } from './store.js';
 import { parseReceipt } from './receipt.js';
 import {
   run, friendly, hideGate, loginFlow, newPasswordFlow, nameFlow, inviteFlow, groupFlow, claimFlow, installFlow, retryScreen, setupScreen, inviteLink, readInvite,
@@ -136,76 +134,11 @@ async function highContrast(blob) {
     return await new Promise((r) => c.toBlob((b) => r(b || blob), 'image/png'));
   } catch { return blob; }
 }
-async function scan(blob, progress) {
+/** Liest einen Kassenbon direkt auf dem Gerät. */
+export async function scan(blob, progress) {
   const w = await getWorker();
   onProgress = progress;
   try { const { data } = await w.recognize(await highContrast(blob)); return parseReceipt(data.text || ''); } finally { onProgress = null; }
-}
-
-/* =========================================================================
-   Demo-Modus: Beispieldaten nur im Browser, nichts wird gespeichert
-   ========================================================================= */
-/** Verschiebt die Beispieldaten so, dass sie im laufenden Monat enden – die Demo sieht dann nie veraltet aus. */
-function shiftToToday(seed) {
-  const now = today();
-  const newest = Object.values({ ...seed.expenses, ...seed.payments }).map((x) => monthOf(x.date)).sort().pop();
-  let months = 0;
-  while (addMonths(newest, months) < monthOf(now)) months += 1;
-  for (const col of ['expenses', 'payments']) {
-    for (const [id, x] of Object.entries(seed[col])) {
-      x.date = dateIn(addMonths(monthOf(x.date), months), Number(x.date.slice(8)));
-      if (x.date > now) delete seed[col][id];
-    }
-  }
-  return seed;
-}
-const snapshotOf = (map) => ({ docs: [...map].map(([id, d]) => ({ id, data: () => d })), metadata: { fromCache: false } });
-async function demoBackend() {
-  const seed = shiftToToday(await (await fetch('demo-data.json')).json());
-  const maps = Object.fromEntries(COLLECTIONS.map((c) => [c, new Map(Object.entries(seed[c] || {}))]));
-  const subs = Object.fromEntries(COLLECTIONS.map((c) => [c, new Set()]));
-  const emit = (c) => subs[c].forEach((fn) => fn(snapshotOf(maps[c])));
-  const reports = [];
-  const store = {
-    isFresh: () => true,
-    doc(path) {
-      const [c, id] = path.split('/');
-      const ref = {
-        id,
-        async set(d) { maps[c].set(id, d); emit(c); },
-        async create(d) { if (!maps[c].has(id)) await ref.set(d); },
-        async update(f) { return ref.set({ ...maps[c].get(id), ...f }); },
-        async delete() { maps[c].delete(id); emit(c); },
-      };
-      return ref;
-    },
-    collection(c) {
-      return { doc: (id) => store.doc(`${c}/${id || newUid()}`), onSnapshot(fn) { subs[c].add(fn); setTimeout(() => fn(snapshotOf(maps[c]))); return () => subs[c].delete(fn); } };
-    },
-  };
-  const household = { id: 'demo', name: 'Familie Beispiel', created_by: 'demo-user', settings: {} };
-  const group = Object.fromEntries(['open', 'create', 'join', 'leave', 'delete', 'renewLink'].map((k) => [k, null]));
-  const blobs = new Map();
-  new MutationObserver(() => {
-    for (const img of document.querySelectorAll('img[data-photo]')) { const u = blobs.get(img.dataset.photo); if (u && img.getAttribute('src') !== u) img.src = u; }
-  }).observe(document.body, { childList: true, subtree: true });
-  const bar = document.createElement('div');
-  bar.className = 'demo-bar';
-  bar.innerHTML = '<b>Demo</b> mit Beispieldaten – nichts wird gespeichert. <a href="./">Zur Anmeldung</a>';
-  document.querySelector('.page').prepend(bar);
-  return {
-    store, uid: 'demo-user', email: 'demo@beispiel.de',
-    household, groups: [household], group,
-    assets: { async upload(b) { const id = `demo/${newUid()}`; blobs.set(id, URL.createObjectURL(b)); return { id }; }, async delete(id) { blobs.delete(id); } },
-    scan, onStatus() {}, signOut() { location.href = './'; },
-    async updateHousehold(fields) { return Object.assign(household, fields); },
-    async readHousehold() { return household; },
-    push: null,
-    feedback: {
-      async send(r) { reports.unshift({ ...r, id: newUid(), status: 'open', answer: '', created_at: new Date().toISOString() }); },
-      async list() { return reports; },
-    },
-  };
 }
 
 async function callNotify(body) {
@@ -247,7 +180,6 @@ async function linkAccount(user, household) {
 }
 
 export async function init() {
-  if (/[?&]demo\b/.test(location.search)) return demoBackend();
   const configured = CONFIG.SUPABASE_URL && CONFIG.SUPABASE_ANON_KEY && !/DEIN/i.test(CONFIG.SUPABASE_URL + CONFIG.SUPABASE_ANON_KEY);
   if (!configured) { setupScreen('Die App ist noch nicht mit einer Datenbank verbunden.'); return new Promise(() => {}); }
   if (!window.supabase?.createClient) { setupScreen('Die Verbindung zur Datenbank konnte nicht geladen werden. Bitte Internet prüfen und neu laden.'); return new Promise(() => {}); }
@@ -392,6 +324,15 @@ export async function init() {
     feedback: {
       send: (r) => run(sb.from('feedback').insert({ household_id: household.id, kind: r.kind, message: r.message, details: r.details })),
       list: () => run(sb.from('feedback').select('id,kind,message,status,answer,created_at').eq('user_id', user.id).neq('kind', 'crash').order('created_at', { ascending: false }).limit(50)),
+    },
+    /** Zahlen fürs Admin-Dashboard. Ob das Konto sie sehen darf, prüft die Datenbank. */
+    admin: {
+      check: () => run(sb.rpc('is_admin')),
+      stats: () => run(sb.rpc('admin_stats')),
+      async signupOpen() {
+        const r = await fetch(`${CONFIG.SUPABASE_URL}/auth/v1/settings`, { headers: { apikey: CONFIG.SUPABASE_ANON_KEY } });
+        return !(await r.json()).disable_signup;
+      },
     },
     push: {
       async publicKey() { return (await callNotify({ action: 'key' })).publicKey; },

@@ -74,7 +74,6 @@ export async function saveTransfer() {
     createdAt: old?.createdAt || now, createdBy: old?.createdBy || state.uid || '', updatedAt: now, updatedBy: state.uid || '',
   };
   if (title) doc.title = title.slice(0, 120);
-  if (old?.demo) doc.demo = true;
   if ($('#pRepeat')?.value) { doc.repeat = 'monthly'; if ($('#pUntil').value) doc.until = $('#pUntil').value; }
 
   $('#sheetRight').disabled = true;

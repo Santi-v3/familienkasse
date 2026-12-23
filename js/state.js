@@ -11,6 +11,7 @@ export const state = {
   backend: null,          // Schnittstelle aus backend.js
   uid: null,
   email: '',
+  isAdmin: false,         // blendet nur das Dashboard ein; die Zahlen schützt die Datenbank
   household: null,        // die geöffnete Gruppe
   view: 'uebersicht',
   filter: { q: '', cat: '', person: '', group: '', month: '' },

@@ -4,14 +4,15 @@ Haushaltskasse einer Familie als Web-App (GitHub Pages + Supabase). Kein Build-S
 
 ## Regeln
 - Oberfläche und Texte auf Deutsch, einfach und kurz, auch für ältere Menschen. Aussehen wie iOS.
-- Beträge sind ganze Cent. Rechenlogik gehört in die puren Module (`money.js`, `series.js`, `receipt.js`, `store.js`, `einstein.js`, oberer Teil von `ring.js`) und braucht Tests.
+- Beträge sind ganze Cent. Rechenlogik gehört in die puren Module (`money.js`, `series.js`, `receipt.js`, `store.js`, `einstein.js`, `limits.js`, oberer Teil von `ring.js`) und braucht Tests.
 - Datenformat nur erweitern, nie bestehende Felder umdeuten: In der Datenbank liegen echte Einträge.
 - Konto und Person sind fest verbunden (`members.data.userId`). Das setzen nur die Datenbank-Funktionen, nie die Oberfläche. Beitritt nur über Einladungslink.
 - „Gruppe“ in der Oberfläche ist `households`; `groups` in den Daten heißt dort „Anlass“.
 - Einstein (Maskottchen, der echte Hauskater) spricht nach festen Regeln in `einstein.js`, ohne KI-Dienst. Bilder und App-Symbole erzeugt `tools/draw-einstein.js`.
 - Alles aus der Datenbank mit `esc()` ins HTML setzen.
 - Vor jedem Push: `npm test` und `npx eslint .` (oder globales `eslint .`). `VERSION` in `js/version.js` erhöhen.
-- Ausprobieren ohne Anmeldung: `python3 -m http.server`, dann `/?demo`.
+- Ausprobieren ohne Anmeldung: `node tests/app/server.js` (erfundene Familie; mit `?admin` samt Dashboard). In der App selbst gibt es keine Demo.
+- Admin ist, wessen Konto in der Tabelle `admins` steht. `admin_stats()` liefert nur Zahlen, nie Inhalte. Grenzen der Gratis-Tarife stehen in `js/limits.js`.
 
 ## Wächter (geplanter Durchlauf)
 Meldungen lesen: `POST $URL/rest/v1/rpc/watch_feedback` mit `{"p_key": "$WATCH_KEY"}`, beantworten mit `watch_answer` (`p_key`, `p_id`, `p_status`: working/done/declined, `p_answer`). `URL` und öffentlicher Schlüssel stehen in `config.js`.

@@ -73,7 +73,7 @@ const FORMS = {
       <div class="list">${EMAIL}${field('Passwort', 'type="password" id="gPw" autocomplete="current-password" placeholder="Pflichtfeld" required')}</div>
       ${submit('Anmelden')}
     </form>
-    <div class="gate-links"><button data-g="signup">Neu hier? Konto erstellen</button><button data-g="forgot">Passwort vergessen?</button><a href="?demo">Ohne Konto ausprobieren (Demo)</a></div>`,
+    <div class="gate-links"><button data-g="signup">Neu hier? Konto erstellen</button><button data-g="forgot">Passwort vergessen?</button></div>`,
   signup: (invited) => `<p class="lead">${invited ? 'Du wurdest eingeladen! Erstelle dein Konto, dann bist du dabei.' : 'Jede Person braucht ein eigenes Konto.'}</p>
     ${invited ? '' : installHint()}
     <form class="section" data-form="signup">
@@ -249,6 +249,5 @@ export const retryScreen = (title, text) => new Promise((resolve) => {
 
 export function setupScreen(text) {
   showGate(`<p class="lead">${esc(text)}</p>
-    <div class="section"><div class="list"><div class="cell"><span class="cell-main"><span class="cell-title wrap">Trage in <b>config.js</b> die Projekt-URL und den öffentlichen Schlüssel deines Supabase-Projekts ein (Anleitung in der README) und lade die Seite neu.</span></span></div></div></div>
-    <div class="gate-links"><a href="?demo">Demo mit Beispieldaten ansehen</a></div>`);
+    <div class="section"><div class="list"><div class="cell"><span class="cell-main"><span class="cell-title wrap">Trage in <b>config.js</b> die Projekt-URL und den öffentlichen Schlüssel deines Supabase-Projekts ein (Anleitung in der README) und lade die Seite neu.</span></span></div></div></div>`);
 }
