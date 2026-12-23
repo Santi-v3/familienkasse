@@ -84,3 +84,23 @@ test('Abrechnungstag: nur mit dem Schlüssel der Datenbank, nur wer offen ist un
   assert.deepEqual(await ask({ 'x-reminder-key': 'geheim' }), [200, { sent: 1 }]);
   assert.deepEqual(pushed, ['https://web.push.apple.com/mama']);
 });
+
+test('Probe: geht nur an die eigenen Geräte, abgemeldete werden aufgeräumt', async () => {
+  const device = b64url(await crypto.subtle.exportKey('raw', (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])).publicKey));
+  const dev = (name) => ({ user_id: 'ich', endpoint: `https://web.push.apple.com/${name}`, p256dh: device, auth: 'BTBZMqHH6r4Tts7J_aSIgg', prefs: { entries: false } });
+  const vapid = await createKeys(); const pushed = []; const deleted = []; let signedIn = true;
+  const fake = async (url, init = {}) => {
+    const json = (o) => new Response(JSON.stringify(o));
+    if (url.includes('/auth/v1/')) return signedIn ? json({ id: 'ich' }) : new Response('{}', { status: 401 });
+    if (url.includes('name=eq.vapid')) return json([{ value: vapid }]);
+    if (init.method === 'DELETE') { deleted.push(decodeURIComponent(url).split('/').pop()); return new Response(''); }
+    if (url.includes('push_subscriptions')) { assert.match(url, /user_id=eq\.ich&/); return json([dev('neu'), dev('alt')]); }
+    pushed.push(url); return new Response('', { status: url.endsWith('alt') ? 410 : 201 });
+  };
+  const handler = createHandler({ url: 'https://p.supabase.co', secret: 'sb_secret_x', fetch: fake });
+  const ask = async () => { const r = await handler(new Request('https://f', { method: 'POST', body: JSON.stringify({ action: 'test', user_id: 'fremd', messages: [{ user_id: 'fremd', title: 'x' }] }) })); return [r.status, await r.json()]; };
+  assert.deepEqual(await ask(), [200, { sent: 1 }]);
+  assert.equal(pushed.length, 2); assert.deepEqual(deleted, ['alt']);
+  signedIn = false;
+  assert.equal((await ask())[0], 401);
+});

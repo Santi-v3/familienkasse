@@ -137,6 +137,10 @@ export function createHandler({ url, secret, fetch: call = fetch }) {
       const input = await req.json();
       const keys = await vapidKeys();
       if (input.action === 'key') return reply({ publicKey: keys.publicKey });
+      if (input.action === 'test') { // Probe nur an die eigenen Geräte; der Text steht fest
+        const own = await db(`push_subscriptions?user_id=eq.${sender}&select=*`);
+        return reply({ sent: await deliver(own, 'test', () => ({ title: 'Miau! Es klappt.', body: 'So kommen Mitteilungen der Familienkasse bei dir an.' }), keys, input.contact) });
+      }
 
       const { household_id: household, kind } = input;
       const messages = Array.isArray(input.messages) ? input.messages.slice(0, 50) : [];

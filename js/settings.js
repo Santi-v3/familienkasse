@@ -4,7 +4,7 @@ import { state, prefs, setPref, changed, me, memberColor } from './state.js';
 import { openSheet, toast, promptBox, alertBox, confirmBox } from './ui.js';
 import { errorText, saveSettings, uploadPhoto, deletePhoto } from './data.js';
 import { isOffline } from './store.js';
-import { canPush, pushState, enablePush, disablePush, syncPushPrefs } from './push.js';
+import { canPush, pushState, enablePush, disablePush, syncPushPrefs, testPush } from './push.js';
 import { device, isInstalled } from './install.js';
 import { VERSION } from './version.js';
 import { avatar, loading, navRow } from './views.js';
@@ -43,7 +43,8 @@ function pushSection() {
     const on = push === 'on';
     const kind = (k, title) => toggle(`push.${k}`, title, prefs.push[k]);
     return section('Mitteilungen', toggle('push', 'Mitteilungen', on)
-      + (on ? kind('entries', 'Neue Einträge') + kind('changes', 'Änderungen und Gelöschtes') + kind('reminders', 'Erinnerungen ans Zahlen') : ''),
+      + (on ? kind('entries', 'Neue Einträge') + kind('changes', 'Änderungen und Gelöschtes') + kind('reminders', 'Erinnerungen ans Zahlen')
+        + `<button class="cell action" data-act="push-test">${icon('bell')}<span class="cell-main"><span class="cell-title">Probe schicken</span></span></button>` : ''),
     'Du bekommst nur Bescheid, wenn dich ein Eintrag betrifft.');
   }
   const why = push === 'blocked' ? 'Mitteilungen sind für diese App ausgeschaltet. Du kannst sie in den Einstellungen deines Geräts wieder erlauben.'
@@ -70,6 +71,13 @@ export async function changeSetting(el) {
     setPref('push', { ...prefs.push, [key.slice(5)]: on });
     syncPushPrefs().catch(setupHint);
   }
+}
+/** Schickt eine Mitteilung an die eigenen Geräte: So sieht jeder selbst, ob es klappt. */
+export async function sendTest() {
+  let ok = false;
+  try { ok = await testPush(); } catch (e) { if (isOffline(e)) { toast(errorText(e)); return; } console.error(e); }
+  if (ok) toast('Unterwegs. Sie kommt in ein paar Sekunden.');
+  else alertBox({ title: 'Das hat nicht geklappt', message: 'Schalte „Mitteilungen“ einmal aus und wieder an. Dann versuch es noch einmal.', buttons: [{ label: 'OK', value: true, style: 'strong' }] });
 }
 function setupHint(e) {
   if (isOffline(e) || (e?.name || '').includes('FetchError')) { toast(errorText(new Error('offline'))); return; }

@@ -402,6 +402,7 @@ export async function init() {
     push: {
       async publicKey() { return (await call('notify', { action: 'key' })).publicKey; },
       send: (kind, messages) => call('notify', { household_id: household.id, kind, messages, contact: location.origin + location.pathname }),
+      test: () => call('notify', { action: 'test', contact: location.origin + location.pathname }),
       async save({ endpoint, keys }, prefs) {
         const { error } = await sb.rpc('save_push', { p_household: household?.id || null, p_endpoint: endpoint, p_p256dh: keys.p256dh, p_auth: keys.auth, p_prefs: prefs });
         if (error) throw error;

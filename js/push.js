@@ -38,6 +38,12 @@ export async function syncPushPrefs() {
   if (sub) await state.backend.push.save(sub.toJSON(), prefs.push);
 }
 
+/** Probe an die eigenen Geräte. Meldet dieses Gerät vorher neu an, falls der Server es nicht mehr kennt. @returns {Promise<boolean>} angekommen beim Push-Dienst */
+export async function testPush() {
+  await syncPushPrefs();
+  return (await state.backend.push.test()).sent > 0;
+}
+
 /* ---------- Senden ---------- */
 let unavailable = false; // Funktion nicht eingerichtet: nicht bei jedem Eintrag neu versuchen. Ein Funkloch zählt nicht.
 export async function send(kind, messages) {

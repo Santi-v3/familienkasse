@@ -11,7 +11,7 @@ import { openTransfer, saveTransfer } from './transfer.js';
 import { openStatement, stepStatement, reopenStatement } from './statement.js';
 import { syncRecurring, deleteEntry, endSeries, setUntil, openSeriesList, latestOf, seriesWith } from './recurring.js';
 import {
-  settingsView, refreshPush, changeSetting, applyTheme, openProfile, setProfilePhoto, removeProfilePhoto, setMyColor, renameMe, changePassword, deleteAccount,
+  settingsView, refreshPush, changeSetting, applyTheme, sendTest, openProfile, setProfilePhoto, removeProfilePhoto, setMyColor, renameMe, changePassword, deleteAccount,
 } from './settings.js';
 import { canPush, send, disablePush, syncPushPrefs } from './push.js';
 import { openSheet, closeSheet, sheetOpen, refreshSheet, toast, share, promptBox, confirmBox, actionSheet, showPhoto } from './ui.js';
@@ -147,6 +147,7 @@ const actions = {
   'settle-now': settleNow,
   'settle-share': shareSettlement,
   'settle-day': askSettleDay,
+  'push-test': sendTest,
   'settle-entries': showSettledEntries,
   statement: (el) => openStatement(el.dataset.id),
   'statement-step': (el) => stepStatement(Number(el.dataset.id)),
