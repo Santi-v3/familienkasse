@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  allocate, roundToTotal, splitExpense, splitByItems, balances, settleUp, directDebts, statement,
+  allocate, roundToTotal, splitExpense, splitByItems, sumItems, balances, settleUp, directDebts, statement,
 } from '../js/money.js';
 
 const sum = (o) => Object.values(o).reduce((s, v) => s + v, 0);
@@ -68,6 +68,11 @@ test('Artikel: Rabatt wird anteilig verteilt, Summe stimmt', () => {
   const r = splitByItems(700, items, { a: 2, b: 1, c: 1, d: 1 }, 'a');
   assert.equal(sum(r.shares), 700);
   assert.equal(r.diff, -67);
+});
+
+test('Artikelsumme: alles zählt, auch Rabattzeilen, Ausgeschaltetes und leere Zeilen', () => {
+  assert.equal(sumItems([]), 0);
+  assert.equal(sumItems([{ price: 395, on: true }, { price: 1295, on: false }, { price: -90, on: true }, { price: 0 }]), 1600);
 });
 
 test('Salden und Ausgleich', () => {

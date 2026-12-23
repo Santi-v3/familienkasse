@@ -9,7 +9,7 @@ const PAW = 0.97; // rechter Rand der erhobenen Pfote
 const PHOTO = { y: 0.4, apart: 0.246 }; // Augen im Begrüßungsfoto (tools/draw-einstein.js)
 const SIT = 0.72; // sitzend etwas kleiner, beim Schlag kommt er näher
 const DEEP = 0.5; // so viel seiner Höhe reicht unter den Finger, bevor das Bild unten endet
-const RAISE = [1, 2, 3, 4, 5, 6]; // Pfote hoch …
+const RAISE = [[0.07, 1], [0.14, 2], [0.21, 3], [0.32, 4], [0.43, 5], [0.54, 6], [0.72, 5], [0.84, 6]]; // wann welches Bild: Pfote hoch, kurz zielen …
 const STRIKE = [7, 8, 9, 10, 11, 12, 13]; // … und zack
 const HOLD = 900; // so lange muss man halten
 const FRAME = 34;
@@ -27,9 +27,9 @@ export function loadClap() {
 /**
  * @param {HTMLElement} box  die Begrüßung
  * @param {HTMLElement} button  der Knopf zum Halten
- * @param {{ hold: () => void, hit: () => void, done: () => void }} o  hold: Finger liegt auf, hit: Pfote trifft, done: danach
+ * @param {{ hold: () => void, early: () => void, hit: () => void, done: () => void }} o  hold: Finger liegt auf, early: zu früh losgelassen, hit: Pfote trifft, done: danach
  */
-export function holdToClap(box, button, { hold, hit, done }) {
+export function holdToClap(box, button, { hold, early, hit, done }) {
   const cat = document.createElement('canvas');
   cat.className = 'clap-cat'; cat.width = SHEET.width; cat.height = SHEET.height; cat.setAttribute('aria-hidden', 'true');
   const burst = document.createElement('i');
@@ -40,11 +40,11 @@ export function holdToClap(box, button, { hold, hit, done }) {
   let run = 0; // zählt hoch: Wer loslässt, macht den laufenden Durchgang ungültig
   let pointer = null;
   let striking = false;
-  let short = 0;
   let move = null;
   let sitting = '';
   let finger = [0, 0]; // Abstand vom Knopfmittelpunkt
   let frame = 0;
+  let began = 0;
 
   const show = (i) => {
     frame = i;
@@ -71,48 +71,50 @@ export function holdToClap(box, button, { hold, hit, done }) {
     const eyes = [x + dx + (EYES.x - HIT.x) * SIT * width, clientHeight - 0.31 * SIT * height];
     sitting = at(dx, eyes[1] - y - (EYES.y - HIT.y) * SIT * height, 0, SIT);
     const photo = box.querySelector('.hello-cat');
-    const big = (PHOTO.apart * photo.offsetWidth) / (EYES.apart * width); // so groß wäre er mit den Augen des Fotos
-    const start = at(clientWidth / 2 - x - (EYES.x - HIT.x) * big * width, photo.offsetTop + PHOTO.y * photo.offsetHeight - y - (EYES.y - HIT.y) * big * height, 0, big);
     const set = (name, value) => box.style.setProperty(name, value);
     set('--sit-size', (EYES.apart * SIT * width) / (PHOTO.apart * photo.offsetWidth));
     set('--sit-x', `${eyes[0] - clientWidth / 2}px`);
     set('--sit-y', `${eyes[1] - photo.offsetTop - PHOTO.y * photo.offsetHeight}px`);
-    set('--say-x', `${x + dx + (HEAD.right - HIT.x) * SIT * width + 16}px`);
+    set('--say-x', `${x + dx + (HEAD.right - HIT.x) * SIT * width + 26}px`);
     set('--say-y', `${clientHeight - eyes[1] - 34}px`);
-    return { start, ready: at(Math.min(-0.33 * width, clientWidth / 2 - 8 - (PAW - HIT.x) * width), 0.17 * height, 4, 1) };
+    return { ready: at(Math.min(-0.33 * width, clientWidth / 2 - 8 - (PAW - HIT.x) * width), 0.17 * height, 4, 1) };
   }
   const go = (to, duration, easing) => {
     const from = getComputedStyle(cat).transform;
     move?.cancel();
     move = cat.animate([{ transform: from }, { transform: to }], { duration, easing, fill: 'forwards' });
   };
-  /** Vom Begrüßungsfoto übernehmen, während es nach unten gleitet: Beide bewegen sich mit den Augen genau aufeinander. */
+  /** Platz für den sitzenden, redenden Einstein ausrechnen. Der aus dem Video übernimmt erst, wenn der Finger aufliegt. */
   async function sit() {
     layout();
-    const began = performance.now();
     img = await loadClap().catch(() => null);
-    if (!img || !box.classList.contains('say') || button.matches('.held, .hit')) return;
-    const { start: from } = layout();
+  }
+  /** Genau an der Stelle des redenden Einsteins erscheinen, Augen auf Augen. */
+  function takeOver() {
+    if (box.classList.contains('moving')) return;
     show(0);
+    move?.cancel(); move = null;
     cat.style.transform = sitting;
-    if (!calm() && performance.now() - began < 60) move = cat.animate([{ transform: from }, { transform: sitting }], { duration: 550, easing: 'cubic-bezier(.3, 1.2, .4, 1)' }); // wie .hello-cat
-    box.classList.add('seated');
+    box.classList.add('moving');
   }
 
   async function begin(dx, dy) {
     run += 1; const mine = run;
     const ours = () => run === mine;
-    finger = [dx, dy];
+    finger = [dx, dy]; began = performance.now();
     button.classList.add('held');
     hold();
     if (!img || calm()) { await wait(HOLD); if (ours()) { striking = true; hit(); done(); } return; }
     const { ready } = layout();
+    takeOver();
     box.classList.add('clapping');
     go(ready, HOLD * 0.5, 'cubic-bezier(.3, .1, .2, 1)');
-    for (const i of RAISE) { await wait(HOLD * (i < 4 ? 0.07 : 0.11)); if (!ours()) return; show(i); }
-    await wait(HOLD * 0.18); if (!ours()) return;
-    show(5); await wait(HOLD * 0.12); if (!ours()) return; // zielt noch einmal kurz
-    show(6); await wait(HOLD * 0.16); if (!ours()) return;
+    // Nach der Uhr statt nach gezählten Pausen: Der Schlag kommt genau, wenn der Ring voll ist, auch auf langsamen Geräten
+    for (const [time, i] of RAISE) {
+      await wait(began + HOLD * time - performance.now()); if (!ours()) return;
+      show(time < 0.6 ? Math.max(i, frame) : i);
+    }
+    await wait(began + HOLD - performance.now()); if (!ours()) return;
     striking = true; // ab hier kommt der Schlag, auch wenn der Finger schon weg ist
     box.classList.add('strike');
     burst.style.translate = `${finger[0]}px ${finger[1]}px`;
@@ -126,13 +128,16 @@ export function holdToClap(box, button, { hold, hit, done }) {
   }
   /** Losgelassen, bevor er zuschlägt: Er nimmt die Pfote herunter und setzt sich wieder. */
   async function stop() {
-    if (striking || !button.classList.contains('held')) return;
+    if (striking || !button.classList.contains('held') || performance.now() - began >= HOLD) return;
     run += 1; const mine = run;
     button.classList.remove('held', 'nudge'); void button.offsetWidth; button.classList.add('nudge');
-    box.classList.remove('clapping');
-    if (!img || calm()) return;
-    go(sitting, 320, 'ease-out');
-    while (frame > 0) { show(frame - 1); await wait(40); if (run !== mine) return; }
+    if (!img || calm()) { box.classList.remove('clapping'); early(); return; }
+    while (frame < 3) { show(frame + 1); await wait(45); if (run !== mine) return; } // auch beim schnellen Antippen zuckt die Pfote hoch
+    go(sitting, 280, 'ease-out');
+    const down = 280 / frame;
+    while (frame > 0) { show(frame - 1); await wait(down); if (run !== mine) return; }
+    box.classList.remove('moving', 'clapping'); // er sitzt wieder und redet
+    early();
   }
 
   const spot = (e) => { const r = button.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
@@ -145,11 +150,7 @@ export function holdToClap(box, button, { hold, hit, done }) {
   const release = (e) => {
     if (e.pointerId !== pointer) return;
     pointer = null;
-    if (striking) return;
     stop();
-    // Wer mehrmals nur tippt (oder das Halten nicht schafft), kommt trotzdem hinein
-    short += 1;
-    if (e.type === 'pointerup' && short >= 2) begin(0, 0);
   };
   button.addEventListener('pointerup', release);
   button.addEventListener('pointercancel', release);
@@ -158,13 +159,13 @@ export function holdToClap(box, button, { hold, hit, done }) {
   button.addEventListener('click', (e) => { if (!striking && e.detail === 0 && !button.classList.contains('held')) begin(0, 0); });
   window.addEventListener('resize', () => {
     if (box.hidden || !box.classList.contains('say') || button.matches('.held, .hit')) return;
-    layout(); move?.cancel(); move = null; cat.style.transform = sitting;
+    layout();
   });
 
   const reset = () => { // für die nächste Begrüßung zurücksetzen
-    run += 1; pointer = null; striking = false; short = 0;
+    run += 1; pointer = null; striking = false;
     move?.cancel(); move = null;
-    button.classList.remove('held', 'hit', 'nudge'); box.classList.remove('seated', 'clapping', 'strike'); burst.classList.remove('on');
+    button.classList.remove('held', 'hit', 'nudge'); box.classList.remove('moving', 'clapping', 'strike'); burst.classList.remove('on');
   };
   return { sit, reset };
 }

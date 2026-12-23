@@ -503,12 +503,13 @@ img.av { object-fit: cover; }
 
 /* Maße in cqh statt vh: In installierten Apps zählt iOS bei vh die Statusleiste mit.
    Lage und Größe des Gesichts stehen genauso in tools/draw-einstein.js: So geht das Startbild nahtlos über. */
-.hello { touch-action: none; --face: 44cqh; --w: min(100cqw, 62cqh, 560px); container-type: size; position: fixed; inset: 0; z-index: 80; overflow: hidden; background: linear-gradient(#46a2ff, #0a5be0); transition: opacity .35s; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hello { touch-action: none; --face: 44cqh; --w: min(100cqw, 62cqh, 560px); container-type: size; position: fixed; inset: 0; z-index: 80; overflow: hidden; overflow: clip; /* clip: lässt sich auch nicht verschieben, wenn Einstein über den Rand ragt */ background: linear-gradient(#46a2ff, #0a5be0); transition: opacity .35s; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .hello[hidden] { display: none; }
 .hello-cat { position: absolute; left: calc(50% - var(--w) / 2); top: calc(var(--face) - var(--w) * .4); width: var(--w); height: var(--w); transform-origin: 50% 40%; transition: transform .55s cubic-bezier(.3, 1.2, .4, 1); }
-/* Nach dem Miauen setzt er sich unten hin. Dort übernimmt derselbe Einstein aus dem Video (clap.js rechnet die Stelle aus) */
+/* Nach dem Miauen setzt er sich unten hin. Beim Halten übernimmt dort der Einstein aus dem Video (clap.js rechnet die Stelle aus) */
 .hello.say .hello-cat { transform: translate(var(--sit-x, 0), var(--sit-y, 30cqh)) scale(var(--sit-size, .5)); }
-.hello.seated .hello-cat img { opacity: 0; transition: opacity .1s .17s; }
+.hello-cat img { transition: opacity .1s; }
+.hello.moving .hello-cat img { opacity: 0; transition: opacity .12s; }
 .hello.ask .hello-cat { animation: hello-ask 1.1s ease-in-out infinite; }
 .hello-cat img { position: absolute; inset: 0; width: 100%; height: 100%; }
 .hello-cat img + img, .hello.open .hello-cat img:first-child { visibility: hidden; }
@@ -544,13 +545,13 @@ img.av { object-fit: cover; }
 .hello-go.hit { scale: .8; transition-duration: .07s; }
 .hello-go.nudge { animation: nudge .4s; }
 @keyframes nudge { 25% { transform: translateX(-7px); } 50% { transform: translateX(6px); } 75% { transform: translateX(-3px); } }
+.hello.card .hello-text { transition-delay: .05s; }
 .hello.clapping .hello-text { opacity: 0; transition: opacity .12s; }
 .hello.clapping .hello-card { z-index: 3; }
 .hello.strike .hello-card { z-index: auto; }
 /* Einstein und der Treffer liegen am Finger an; die genaue Lage bestimmt clap.js */
-.clap-cat { position: absolute; z-index: 2; transform-origin: 10% 39.4%; opacity: 0; pointer-events: none; }
-.hello.seated.open .clap-cat { translate: 0 -10px; } /* antippen: kleiner Hüpfer zum Miauen */
-.hello.seated .clap-cat { opacity: 1; transition: opacity .14s .1s, translate .15s ease-out; }
+.clap-cat { position: absolute; z-index: 2; transform-origin: 10% 39.4%; transform: translate(-60%, 0) scale(.5); opacity: 0; transition: opacity .12s .06s; pointer-events: none; }
+.hello.moving .clap-cat { opacity: 1; transition: opacity .06s; }
 .clap-burst { position: absolute; z-index: 1; width: 6rem; height: 6rem; margin: -3rem; border-radius: 50%; border: 5px solid #fff; opacity: 0; pointer-events: none; }
 .clap-burst.on { animation: burst .45s ease-out; }
 @keyframes burst { from { opacity: 1; transform: scale(.7); } to { opacity: 0; transform: scale(2.6); } }

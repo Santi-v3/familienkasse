@@ -92,6 +92,9 @@ export function splitExpense(total, mode, parts) {
   }
 }
 
+/** Summe aller Artikel in Cent. Auch ausgeschaltete zählen mit: Bezahlt wurden sie ja. */
+export const sumItems = (items) => items.reduce((sum, i) => sum + (i.price || 0), 0);
+
 /**
  * Teilt eine Ausgabe Artikel für Artikel auf.
  *

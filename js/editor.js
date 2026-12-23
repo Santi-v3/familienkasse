@@ -3,7 +3,7 @@
 import { $, $$, esc, eur, icon, parseCents, centsToInput, fmtNumber, today, CATEGORIES } from './util.js';
 import { state, prefs, member, memberName, memberColor, activeMembers, me, expenses, byNewest } from './state.js';
 import { templateOf } from './series.js';
-import { splitExpense, splitByItems } from './money.js';
+import { splitExpense, splitByItems, sumItems } from './money.js';
 import { openSheet, closeSheet, toast } from './ui.js';
 import { save, newId, shrinkImage, uploadPhoto, deletePhoto } from './data.js';
 import { saveInSeries, untilOptions } from './recurring.js';
@@ -108,10 +108,10 @@ export function openEditor(existing = null, opts = {}) {
         <button type="button" class="btn suggest" id="eLast" data-last hidden></button>
       </div>
 
-      <div class="section">
+      <div class="section" id="eItemBox" hidden>
         <div class="section-head"><h2>Artikel</h2><span class="muted small" id="eItemSum"></span></div>
         <div class="list" id="eItems"></div>
-        <p class="section-foot">Optional. Schalter aus = zahlt die Person, die bezahlt hat, selbst.</p>
+        <p class="section-foot">Der Betrag oben rechnet sich aus den Artikeln. Schalter aus = zahlt die Person, die bezahlt hat, selbst.</p>
       </div>
 
       <div class="section"><div class="list">
@@ -157,6 +157,7 @@ function drawPeople() {
 
 function drawItems() {
   const el = $('#eItems'); if (!el) return;
+  $('#eItemBox').hidden = E.mode !== 'items';
   const payer = $('#ePaid').value;
   const people = [...E.included];
   el.innerHTML = E.items.map((it, i) => {
@@ -170,12 +171,11 @@ function drawItems() {
       <input class="item-name" data-item-name="${i}" value="${esc(it.name)}" placeholder="Artikel" aria-label="Artikel">
       <input class="item-price" data-item-price="${i}" value="${it.price ? centsToInput(it.price) : ''}" inputmode="decimal" placeholder="0,00" aria-label="Preis">
       <button type="button" class="del-x" data-item-del="${i}" aria-label="Artikel entfernen">${icon('x')}</button>
-      ${it.on ? (E.mode === 'items' ? `<div class="who">${chips}${all ? '' : `<button type="button" class="pchip" data-item-all="${i}">alle</button>`}</div>` : '')
+      ${it.on ? `<div class="who">${chips}${all ? '' : `<button type="button" class="pchip" data-item-all="${i}">alle</button>`}</div>`
         : `<div class="who-note">zahlt ${esc(memberName(payer))} selbst</div>`}
     </div>`;
   }).join('') + `
-    <button type="button" class="cell action" data-item-add>${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Artikel hinzufügen</span></span></button>
-    <button type="button" class="cell action" data-item-total hidden><span class="cell-main"><span class="cell-title">Artikelsumme als Betrag übernehmen</span></span></button>`;
+    <button type="button" class="cell action" data-item-add>${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Artikel hinzufügen</span></span></button>`;
   $$('#eItems .cell.action svg').forEach((s) => { s.style.width = '1.4rem'; s.style.height = '1.4rem'; });
 }
 
@@ -230,17 +230,14 @@ function update() {
   }
   const msg = $('#eMsg');
   msg.className = 'split-msg' + (r.error && total > 0 ? ' bad' : '');
-  if (!(total > 0)) msg.textContent = 'Gib oben den Betrag ein.';
+  if (!(total > 0)) msg.textContent = E.mode === 'items' ? 'Füge unten Artikel hinzu. Der Betrag rechnet sich von selbst.' : 'Gib oben den Betrag ein.';
   else if (r.error) msg.textContent = r.error;
   else if (E.mode === 'items') msg.textContent = r.diff ? `Differenz zur Artikelsumme (${eur(r.diff)}, z. B. Rabatt) wird anteilig verteilt.` : 'Artikel ergeben genau den Betrag.';
   else if (E.mode === 'equal') msg.textContent = `${eur(Math.floor(total / E.included.size))} pro Person`;
   else msg.textContent = 'Passt – alles verteilt.';
 
   updateSuggestion();
-  const sum = E.items.reduce((s, i) => s + i.price, 0);
-  $('#eItemSum').textContent = E.items.length ? eur(sum) : '';
-  const useSum = $('[data-item-total]');
-  if (useSum) useSum.hidden = !(sum > 0 && sum !== total);
+  $('#eItemSum').textContent = E.items.length ? eur(sumItems(E.items)) : '';
   const rep = $('#repeatInfo');
   if (rep) {
     const on = $('#eRepeat')?.value === 'monthly';
@@ -250,9 +247,16 @@ function update() {
   }
   return r;
 }
+/** Bei Artikeln ist der Betrag immer ihre Summe. Nur ein frisch gescannter Bon behält seine gedruckte Summe, bis man etwas ändert. */
+function amountFromItems() {
+  const sum = sumItems(E.items);
+  $('#eAmount').value = sum ? centsToInput(sum) : '';
+  E.typed = false;
+}
 function setMode(mode) {
   if (!E || E.mode === mode) return;
   E.mode = mode;
+  if (mode === 'items' && E.typed && sumItems(E.items)) amountFromItems();
   drawPeople(); drawItems(); update();
 }
 
@@ -261,8 +265,8 @@ function onInput(e) {
   const t = e.target;
   if (t.dataset.exact) { E.exact[t.dataset.exact] = t.value; update(); return; }
   if (t.dataset.itemName != null) { E.items[Number(t.dataset.itemName)].name = t.value.slice(0, 80); return; }
-  if (t.dataset.itemPrice != null) { const c = parseCents(t.value); E.items[Number(t.dataset.itemPrice)].price = Number.isNaN(c) ? 0 : c; update(); return; }
-  if (t.id === 'eAmount') update();
+  if (t.dataset.itemPrice != null) { const c = parseCents(t.value); E.items[Number(t.dataset.itemPrice)].price = Number.isNaN(c) ? 0 : c; amountFromItems(); update(); return; }
+  if (t.id === 'eAmount') { E.typed = true; update(); }
 }
 function onChange(e) {
   const t = e.target;
@@ -293,12 +297,10 @@ function onClick(e) {
     drawPeople(); update();
   } else if (d.itemAdd != null) {
     E.items.push(normItem({}));
-    if (E.mode !== 'items') E.mode = 'items';
     drawPeople(); drawItems(); update();
     const names = $$('.item-name'); names[names.length - 1]?.focus();
   } else if (d.itemDel != null) {
-    E.items.splice(Number(d.itemDel), 1);
-    if (!E.items.length && E.mode === 'items') E.mode = 'shares';
+    if (E.items.splice(Number(d.itemDel), 1)[0].price) amountFromItems();
     drawPeople(); drawItems(); update();
   } else if (d.itemAll != null) { E.items[Number(d.itemAll)].who = []; drawItems(); update(); }
   else if (d.itemWho != null) {
@@ -309,8 +311,6 @@ function onClick(e) {
     if (!who.length) { toast('Mindestens eine Person – oder den Schalter links ausschalten.'); return; }
     item.who = people.every((id) => who.includes(id)) ? [] : who;
     drawItems(); update();
-  } else if (d.itemTotal != null) {
-    $('#eAmount').value = centsToInput(E.items.reduce((s, i) => s + i.price, 0)); update();
   } else if (d.photoDel != null) {
     E.photos.splice(Number(d.photoDel), 1); drawPhotos();
   }
@@ -367,6 +367,7 @@ export async function saveEditor() {
   const title = $('#eTitle').value.trim();
   const total = parseCents($('#eAmount').value);
   const date = $('#eDate').value;
+  if (!(total > 0) && E.mode === 'items') { $('#eItemBox').scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('Bitte Artikel mit Preis eintragen.'); return; }
   if (!(total > 0)) { $('#eAmount').focus(); toast('Bitte den Betrag eingeben.'); return; }
   if (!title) { $('#eTitle').focus(); toast('Bitte eintragen, wofür das Geld war.'); return; }
   if (!/^\d{4}-\d\d-\d\d$/.test(date)) { toast('Bitte ein Datum wählen.'); return; }

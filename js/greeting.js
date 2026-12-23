@@ -77,6 +77,18 @@ async function meowOnce() {
   await wait(330); mouth(true);
   await wait(720); mouth(false);
 }
+let talking = 0;
+/** Maul bewegen, solange er etwas in der Sprechblase sagt. */
+async function talk(length, delay = 0) {
+  talking += 1; const mine = talking;
+  await wait(delay);
+  for (let i = 0; i < Math.max(3, Math.round(length / 4)); i += 1) {
+    for (const open of [true, false]) {
+      if (talking !== mine || box.hidden) return;
+      mouth(open); await wait(open ? 170 : 110);
+    }
+  }
+}
 /** Muss direkt aus einem Fingertipp kommen, sonst bleibt der Ton gesperrt. */
 async function unlock() {
   if (!prefs.sound || !ctx) return;
@@ -94,8 +106,23 @@ async function close() {
   box.hidden = true; reset(box); clap.reset();
   leaving = false;
 }
+/** Sprechblase: kleine Zeile, darunter groß. */
+function say(small, big) {
+  const text = $('.hello-text', box);
+  text.firstChild.data = small; text.lastChild.textContent = big;
+}
+// Wer nur tippt, spielt mit ihm; zwischendurch sagt er, wie es weitergeht
+const TEASE = [['Zum Öffnen', 'festhalten!'], ['Huch,', 'daneben!'], ['Hihi,', 'das kitzelt!'], ['Fast!', 'Nochmal?'], ['Zum Öffnen', 'festhalten!'], ['Warte,', 'ich krieg dich!'], ['Zu flink', 'für mich!'], ['Na gut,', 'noch eins!']];
+let teased = 0;
+function tease() {
+  const line = TEASE[teased % TEASE.length];
+  say(...line);
+  teased += 1;
+  if (teased % 3 === 0 && audible()) meowOnce(); else talk(line.join(' ').length, 60);
+}
 const clap = holdToClap(box, $('.hello-go', box), {
-  hold: () => story?.stop(),
+  hold: () => { story?.stop(); talking += 1; mouth(false); },
+  early: tease,
   hit: () => { if (audible()) playClap(); },
   done: close,
 });
@@ -114,7 +141,7 @@ box.addEventListener('click', async (e) => {
 async function perform(content) {
   const name = store.get(NAME);
   const text = name ? `Willkommen, ${name}!` : 'Willkommen!';
-  $('.hello-text b', box).textContent = name || '';
+  say('Willkommen', name || ''); teased = 0;
   heard = false;
   loadClap().catch(() => {}); // ohne Netz öffnet der Knopf einfach so
   if (prefs.sound) {
@@ -131,6 +158,7 @@ async function perform(content) {
   await wait(250);
   box.classList.add('say'); clap.sit(); // Einstein setzt sich nach unten, daneben erscheint die Sprechblase
   if (audible()) { playChime(); speak(text); }
+  talk(text.length, 500);
 
   await wait(1300);
 
