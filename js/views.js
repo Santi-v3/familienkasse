@@ -73,9 +73,6 @@ const noGroup = (title) => `${largeTitle(title)}
     <button class="cell action" data-act="create-group">${icon('plusCircle')}<span class="cell-main"><span class="cell-title">Neue Gruppe anlegen</span></span></button>
     <button class="cell action" data-act="open-invite">${icon('inbox')}<span class="cell-main"><span class="cell-title">Einladungslink einfügen</span></span></button>
   </div><p class="section-foot">In einer Gruppe sammelt ihr eure Ausgaben, z. B. als Familie, WG oder Freunde. Dein Konto und dein Profil findest du unter Einstellungen.</p></div>${deletedGroups()}`;
-const inviteCard = () => `<div class="section"><div class="list">
-    <button class="cell action" data-act="share-invite">${icon('share')}<span class="cell-main"><span class="cell-title">Andere einladen</span></span></button>
-  </div><p class="section-foot">Schick den Link an alle, die mitmachen. Wer ihn antippt, erstellt ein Konto und ist dabei.</p></div>`;
 
 /** Einstein mit Sprechblase; leer, wenn er in den Einstellungen ausgeschaltet ist. */
 export const einstein = (text) => (prefs.einstein ? `<div class="einstein" data-act="einstein" data-text="${esc(text)}">
@@ -163,7 +160,6 @@ export function overview() {
     ${einstein(overviewWords(transfers, m))}
     ${hero}
     ${dueCard()}
-    ${activeMembers().length < 2 ? inviteCard() : ''}
     <div class="actions">
       <button class="btn primary" data-act="new-entry">${icon('plus')}Eintrag</button>
       <button class="btn" data-act="quick-scan">${icon('camera')}Bon scannen</button>

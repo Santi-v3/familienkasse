@@ -41,7 +41,7 @@ test('nur der Anteil einer Person zählt', () => {
 test('Übersicht: das Wichtigste zuerst', () => {
   const base = { name: 'Lena', hour: 9, today: '2026-12-10', people: 3, entries: [{ date: '2026-12-09' }], owe: [], get: [], stats: 'Bis heute sind es 5 €.' };
   assert.equal(tellOverview(base), 'Guten Morgen, Lena! Alles ausgeglichen. Bis heute sind es 5 €.');
-  assert.match(tellOverview({ ...base, people: 1 }), /Lade zuerst die anderen ein/);
+  assert.match(tellOverview({ ...base, people: 1 }), /Lade zuerst im Tab „Gruppe“ die anderen ein/);
   assert.match(tellOverview({ ...base, entries: [] }), /erste Ausgabe/);
   assert.match(tellOverview({ ...base, entries: [{ date: '2026-11-20' }] }), /Seit 20 Tagen/);
   assert.match(tellOverview({ ...base, owe: [{ name: 'Mama', amount: 2000 }], get: [] }), /Du schuldest Mama noch 20,00 €/);

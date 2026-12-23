@@ -79,7 +79,7 @@ export const greeting = (hour) => (hour < 5 ? 'Noch wach' : hour < 11 ? 'Guten M
 export function tellOverview({ name, hour, today, people, entries, owe, get, stats }) {
   const hello = `${greeting(hour)}${name ? `, ${name}` : ''}${hour < 5 ? '?' : '!'}`;
   const say = (text) => `${hello} ${text}`;
-  if (people < 2) return say('Ich bin Einstein und rechne hier mit. Lade zuerst die anderen ein.');
+  if (people < 2) return say('Ich bin Einstein und rechne hier mit. Lade zuerst im Tab „Gruppe“ die anderen ein.');
   if (!entries.length) return say('Ich bin Einstein und rechne hier mit. Trag die erste Ausgabe ein, dann kann ich euch etwas erzählen.');
   const days = Math.round((Date.parse(today) - Date.parse(entries[0].date)) / 86400000);
   if (days >= 10) return say(`Seit ${days} Tagen hat niemand etwas eingetragen. Habt ihr etwas vergessen?`);
