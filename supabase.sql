@@ -560,25 +560,29 @@ returns table(user_id uuid, group_name text, until date, open_cents bigint) lang
     where h.delete_after is null and h.settings->>'settleDay' in (extract(day from p_day)::int::text,
       case when extract(day from p_day + 1) = 1 then '31' end) -- 31 gilt am letzten Tag jedes Monats
   ), entries as (
-    select due.id, d.col, d.data from due join public.docs d on d.household_id = due.id and d.col in ('expenses', 'payments')
-    where coalesce(d.data->>'settles', d.data->>'date') <= due.until::text
-  ), moves(id, person, cents) as (
-    select id, data->>'paidBy', (data->>'amount')::numeric from entries where col = 'expenses'
-    union all select e.id, s.key, -(s.value #>> '{}')::numeric from entries e cross join lateral jsonb_each(coalesce(e.data->'shares', '{}')) s where e.col = 'expenses'
-    union all select id, data->>'from', (data->>'amount')::numeric from entries where col = 'payments'
-    union all select id, data->>'to', -(data->>'amount')::numeric from entries where col = 'payments'
-  ), later(id, person, cents) as ( -- schon ohne Abrechnung nachgezahlt: tilgt zuerst alte Schulden
-    select due.id, p.person, sum(p.cents) from due join public.docs d on d.household_id = due.id and d.col = 'payments'
-      cross join lateral (values (d.data->>'from', (d.data->>'amount')::numeric), (d.data->>'to', -(d.data->>'amount')::numeric)) p(person, cents)
-    where d.data->>'settles' is null and d.data->>'kind' is distinct from 'income' and d.data->>'date' > due.until::text group by 1, 2
-  ), open_now(id, person, cents) as (
-    select m.id, m.person, case when m.cents < 0 then least(0, m.cents + greatest(coalesce(l.cents, 0), 0)) else greatest(0, m.cents + least(coalesce(l.cents, 0), 0)) end
-    from (select id, person, sum(cents) as cents from moves group by 1, 2) m left join later l using (id, person)
+    select due.id, due.until::text as until, d.col, d.data, coalesce(d.data->>'settles', d.data->>'date') as day, coalesce(d.data->>'createdAt', '') collate "C" as moment,
+      d.col = 'payments' and d.data->>'settles' is null and d.data->>'kind' is distinct from 'income' as plain
+    from due join public.docs d on d.household_id = due.id and d.col in ('expenses', 'payments')
+  ), moves as (
+    select e.*, m.person, m.cents from entries e cross join lateral (
+      select e.data->>'paidBy' as person, (e.data->>'amount')::numeric as cents where e.col = 'expenses'
+      union all select s.key, -(s.value #>> '{}')::numeric from jsonb_each(coalesce(e.data->'shares', '{}')) s where e.col = 'expenses'
+      union all select e.data->>'from', (e.data->>'amount')::numeric where e.col = 'payments'
+      union all select e.data->>'to', -(e.data->>'amount')::numeric where e.col = 'payments') m
+  ), quits as ( -- als nach einer Zahlung zuletzt alle quitt waren: Alles, was da schon eingetragen war, ist erledigt
+    select p.id, max(p.moment) as moment from (select distinct id, moment from entries where col = 'payments') p
+    where not exists (select 1 from moves m where m.id = p.id and m.moment <= p.moment group by m.person having sum(m.cents) <> 0)
+    group by p.id
+  ), sums as ( -- later: schon ohne Abrechnung nachgezahlt, tilgt zuerst alte Schulden
+    select m.id, m.person, coalesce(sum(m.cents) filter (where m.day <= m.until), 0) as cents, coalesce(sum(m.cents) filter (where m.plain and m.day > m.until), 0) as later
+    from moves m left join quits q on q.id = m.id where q.moment is null or m.moment > q.moment group by m.id, m.person
   )
-  select ms.user_id, due.name, due.until, v.cents::bigint
-  from due join open_now v on v.id = due.id and v.cents <> 0
-    join public.docs m on m.household_id = due.id and m.col = 'members' and m.id = v.person
-    join public.memberships ms on ms.household_id = due.id and ms.user_id::text = m.data->>'userId';
+  select ms.user_id, due.name, due.until, o.cents::bigint
+  from due join sums s on s.id = due.id
+    cross join lateral (select case when s.cents < 0 then least(0, s.cents + greatest(s.later, 0)) else greatest(0, s.cents + least(s.later, 0)) end as cents) o
+    join public.docs m on m.household_id = due.id and m.col = 'members' and m.id = s.person
+    join public.memberships ms on ms.household_id = due.id and ms.user_id::text = m.data->>'userId'
+  where o.cents <> 0;
 $$;
 -- Abends erinnern, aber nur, wenn etwas offen ist. Verschickt wird mit der Funktion notify. Einmal einrichten:
 --   select public.schedule_reminders('https://DEIN-PROJEKT.supabase.co');

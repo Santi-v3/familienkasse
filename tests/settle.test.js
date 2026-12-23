@@ -89,6 +89,33 @@ test('Im Dezember ohne Abrechnung bezahlt: November gilt als erledigt, wird aber
   }
 });
 
+test('Zwischendurch waren alle quitt: Das Alte bleibt erledigt, offen ist nur, was danach dazukam', () => {
+  const at = (x, createdAt) => ({ ...x, createdAt });
+  // November: Jonas schuldet 20 €. Im Dezember legt er 6 € für Mama aus und gibt ihr den Rest einfach so.
+  const old = [at(cost('mama', 2000, '2026-11-05', { jonas: 1 }), '1'), at(cost('jonas', 600, '2026-12-03', { mama: 1 }), '2')];
+  const paid = [at(pay('jonas', 'mama', 1400, '2026-12-10'), '3')];
+  for (const simplify of [false, true]) {
+    const open = (more, o) => openIn([...old, ...more], paid, { simplify, ...o }).transfers.map((t) => `${t.from} ${t.amount}`);
+    assert.deepEqual(open([], { to: '2026-11-30' }), [], 'alle quitt: auch der November ist erledigt');
+    const late = [at(cost('mama', 900, '2026-11-20', { jonas: 1 }), '4'), at(cost('mama', 500, '2026-12-22', { jonas: 1 }), '5')];
+    assert.deepEqual(open(late, { to: '2026-11-30' }), ['jonas 900'], 'nachgetragen');
+    assert.deepEqual(open(late, {}), ['jonas 1400']);
+  }
+  // Nachträglich geändert: Dann zählt wieder alles, die Summe stimmt
+  const changed = [{ ...old[0], amount: 3000, shares: { jonas: 3000 } }, old[1]];
+  assert.deepEqual(openIn(changed, paid, {}).transfers, [{ from: 'jonas', to: 'mama', amount: 1000 }]);
+});
+
+test('Nach „Bis heute“ bleibt der Vormonat der Vormonat', () => {
+  const at = (x, createdAt) => ({ ...x, createdAt });
+  const expenses = [at(cost('mama', 1200, '2026-12-05'), '1')];
+  const paid = settle(expenses, [], { to: '2026-12-23' }, '2');
+  expenses.push(at(cost('mama', 400, '2026-11-20'), '3'), at(cost('mama', 800, '2026-12-22'), '4'));
+  const november = openIn(expenses, paid, { to: '2026-11-30' });
+  assert.equal(november.to, '2026-11-30');
+  assert.deepEqual(november.transfers.map((t) => t.amount), [100, 100]);
+});
+
 test('Ein Jahr lang jeden Monat begleichen: immer null, Summen gehen auf', () => {
   let seed = 7;
   const random = (n) => { seed = (seed * 48271) % 2147483647; return seed % n; };

@@ -10,6 +10,30 @@ import { addMonths, dateIn, monthOf } from './series.js';
 
 const between = (x, from, to) => countsOn(x) >= from && countsOn(x) <= to;
 
+/**
+ * Waren nach einer Zahlung alle quitt, ist alles erledigt, was da schon eingetragen war, egal für welchen Tag.
+ * Übrig bleibt, was danach dazukam. Ist etwas davon später geändert worden, geht die Rechnung nicht mehr auf und alles zählt mit.
+ */
+function sinceQuits(expenses, payments) {
+  const at = (x) => x.createdAt || '';
+  const moments = new Map();
+  for (const [key, list] of [['spent', expenses], ['moved', payments]]) {
+    for (const x of list) {
+      if (!moments.has(at(x))) moments.set(at(x), { spent: [], moved: [] });
+      moments.get(at(x))[key].push(x);
+    }
+  }
+  const net = {};
+  let quits = null;
+  for (const moment of [...moments.keys()].sort()) {
+    const { spent, moved } = moments.get(moment);
+    const change = balances(spent, moved);
+    for (const id in change) net[id] = (net[id] || 0) + change[id];
+    if (moved.length && Object.values(net).every((v) => !v)) quits = moment;
+  }
+  return quits === null ? { expenses, payments } : { expenses: expenses.filter((x) => at(x) > quits), payments: payments.filter((x) => at(x) > quits) };
+}
+
 /** Letzter Tag, bis zu dem alle quitt sind; leer, wenn noch nie alles beglichen wurde. */
 export function settledUntil(expenses, payments) {
   const ends = [...new Set(payments.map((p) => p.settles).filter(Boolean))].sort().reverse();
@@ -40,7 +64,8 @@ const asDebt = ({ from, to, amount }) => ({ from: to, to: from, amount });
  * @param {{ from?: string, to?: string, simplify?: boolean }} o  from leer: alles Offene bis `to`
  * @returns {{ from: string, to: string, transfers: { from: string, to: string, amount: number }[] }}  der Zeitraum, gegebenenfalls erweitert
  */
-export function openIn(expenses, payments, { from = '', to = '9999-12-31', simplify = false } = {}) {
+export function openIn(allExpenses, allPayments, { from = '', to = '9999-12-31', simplify = false } = {}) {
+  const { expenses, payments } = sinceQuits(allExpenses, allPayments);
   const period = widen(payments, from, to);
   const solve = (spent, moved) => (simplify ? settleUp(balances(spent, moved)) : directDebts(spent, moved));
   // Was schon ganz beglichen ist, bleibt außen vor: Sonst tauchen alte Schulden im Kreis wieder auf

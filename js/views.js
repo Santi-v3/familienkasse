@@ -244,14 +244,16 @@ export function drawEntryList() {
   const rows = allEntries().filter((x) => matchesKind(x) && matchesPerson(x) && (!f.month || monthOf(x.date) === f.month) && (!f.range || ((!f.from || x.date >= f.from) && (!f.to || x.date <= f.to))) && (!f.group || x.group === f.group) && (!q || text(x).includes(q)));
   const byMonth = new Map();
   for (const r of rows) byMonth.set(monthOf(r.date), [...(byMonth.get(monthOf(r.date)) || []), r]);
+  const spentAll = expenses();
+  const paidAll = payments();
   const settled = (k) => { // Monat vorbei und nichts mehr offen
     const to = dateIn(k, LAST_DAY);
-    return to < today() && activeMembers().length > 1 && !openIn(expenses(), payments(), { to, simplify: Boolean(state.household?.settings?.simplify) }).transfers.length;
+    return to < today() && activeMembers().length > 1 && !openIn(spentAll, paidAll, { to, simplify: Boolean(state.household?.settings?.simplify) }).transfers.length;
   };
   el.innerHTML = (f.range && rows.length ? rangeSum(rows.filter(isExp)) : '') + (rows.length ? [...byMonth].map(([k, list]) => {
     const spent = list.filter(isExp).reduce((s, r) => s + r.amount, 0);
     return `<div class="section">
-      <div class="month-head"><h2>${monthLabel(k)}</h2><span>${settled(k) ? '<b class="pos">beglichen</b> · ' : ''}${spent ? `${eurRound(spent)} ausgegeben` : ''}</span></div>
+      <div class="month-head"><h2>${monthLabel(k)}</h2><span>${!q && settled(k) ? '<b class="pos">beglichen</b> · ' : ''}${spent ? `${eurRound(spent)} ausgegeben` : ''}</span></div>
       <div class="list">${list.map(entryRow).join('')}</div>
     </div>`;
   }).join('')
