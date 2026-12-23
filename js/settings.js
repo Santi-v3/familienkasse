@@ -2,7 +2,7 @@
 import { esc, icon, chevron, MEMBER_COLORS } from './util.js';
 import { state, prefs, setPref, changed, me, memberColor } from './state.js';
 import { openSheet, toast, promptBox, alertBox, confirmBox } from './ui.js';
-import { errorText, uploadPhoto, deletePhoto } from './data.js';
+import { errorText, saveSettings, uploadPhoto, deletePhoto } from './data.js';
 import { isOffline } from './store.js';
 import { canPush, pushState, enablePush, disablePush, syncPushPrefs } from './push.js';
 import { device, isInstalled } from './install.js';
@@ -57,10 +57,8 @@ export async function changeSetting(el) {
   const key = el.dataset.setting;
   const on = el.checked;
   if (['suggest', 'reports', 'einstein', 'sound'].includes(key)) setPref(key, on);
-  else if (key === 'simplify') {
-    try { state.household = await state.backend.updateHousehold({ settings: { ...state.household.settings, simplify: on } }); } catch (e) { toast(errorText(e)); }
-    changed();
-  } else if (key === 'push') {
+  else if (key === 'simplify') await saveSettings({ simplify: on });
+  else if (key === 'push') {
     el.disabled = true;
     try {
       if (on) { if (await enablePush()) toast('Mitteilungen sind an'); } else await disablePush();

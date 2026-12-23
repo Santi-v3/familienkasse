@@ -227,6 +227,9 @@ export function effectOn(entry, person) {
   return (entry.from === person ? entry.amount : 0) - (entry.to === person ? entry.amount : 0);
 }
 
+/** Tag, zu dem ein Eintrag zählt. Zahlungen aus einer Abrechnung zählen zu deren Zeitraum (siehe settle.js). */
+export const countsOn = (x) => x.settles || x.date;
+
 /**
  * Erklärt den Stand einer Person für einen Monat:
  * Stand am Anfang + ausgelegt − eigener Anteil ± Geldbewegungen = Stand am Ende.
@@ -235,10 +238,10 @@ export function effectOn(entry, person) {
 export function statement(expenses, payments, person, ym) {
   const sumEffects = (list) => list.reduce((s, x) => s + effectOn(x, person), 0);
   const all = [...expenses, ...payments];
-  const inMonth = (x) => x.date.slice(0, 7) === ym;
+  const inMonth = (x) => countsOn(x).slice(0, 7) === ym;
   const mine = expenses.filter((e) => inMonth(e) && (e.paidBy === person || e.shares?.[person]));
   const moves = payments.filter((p) => inMonth(p) && (p.from === person || p.to === person));
-  const opening = sumEffects(all.filter((x) => x.date.slice(0, 7) < ym));
+  const opening = sumEffects(all.filter((x) => countsOn(x).slice(0, 7) < ym));
   const paid = mine.reduce((s, e) => s + (e.paidBy === person ? e.amount : 0), 0);
   const share = mine.reduce((s, e) => s + (e.shares?.[person] || 0), 0);
   return { opening, paid, share, expenses: mine, moves, closing: opening + paid - share + sumEffects(moves) };

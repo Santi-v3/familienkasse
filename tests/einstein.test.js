@@ -44,10 +44,10 @@ test('Übersicht: das Wichtigste zuerst', () => {
   assert.match(tellOverview({ ...base, people: 1 }), /Lade zuerst die anderen ein/);
   assert.match(tellOverview({ ...base, entries: [] }), /erste Ausgabe/);
   assert.match(tellOverview({ ...base, entries: [{ date: '2026-11-20' }] }), /Seit 20 Tagen/);
-  assert.match(tellOverview({ ...base, owe: [{ name: 'Mama', amount: 2000 }], get: [] }), /Du schuldest Mama noch 20 €/);
+  assert.match(tellOverview({ ...base, owe: [{ name: 'Mama', amount: 2000 }], get: [] }), /Du schuldest Mama noch 20,00 €/);
   const both = tellOverview({ ...base, owe: [{ name: 'Papa', amount: 17000 }], get: [{ name: 'Mama', amount: 142000 }] });
-  assert.match(both, /Mama schuldet dir noch 1\.420 €, und du schuldest Papa 170 €\. Unterm Strich bekommst du 1\.250 €\./);
-  assert.match(tellOverview({ ...base, get: [{ name: 'Papa', amount: 500 }, { name: 'Mama', amount: 700 }] }), /2 Leute schulden dir noch 12,00 €/);
+  assert.match(both, /Mama schuldet dir noch 1\.420,00 €, und du schuldest Papa 170,00 €\. Unterm Strich bekommst du 1\.250,00 €\./);
+  assert.match(tellOverview({ ...base, get: [{ name: 'Papa', amount: 500 }, { name: 'Mama', amount: 700 }] }), /2 Leute schulden dir noch zusammen 12,00 €/);
   assert.equal(greeting(23), 'Guten Abend');
 });
 

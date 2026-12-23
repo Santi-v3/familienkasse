@@ -129,6 +129,7 @@ button.cell:active, a.cell:active, label.cell:active { background: var(--pressed
 .cell.center { justify-content: center; }
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
+.warn { color: var(--neg); font-weight: 600; }
 .muted { color: var(--label2); }
 .small { font-size: .8rem; }
 
@@ -182,10 +183,12 @@ button.cell:active, a.cell:active, label.cell:active { background: var(--pressed
 .seg button { flex: 1; min-height: 2rem; border-radius: 7px; font-size: .86rem; font-weight: 500; text-align: center; white-space: nowrap; padding: 0 4px; }
 .seg button.on { background: light-dark(#fff, #636366); box-shadow: 0 2px 6px rgba(0, 0, 0, .12); font-weight: 600; }
 .seg-wrap { margin: 0 var(--side) 18px; }
+.seg.kinds { margin: 4px var(--side) 18px; }
 
 /* Monat-Überschrift in der Liste */
 .month-head { display: flex; justify-content: space-between; align-items: baseline; margin: 0 4px 8px; }
 .month-head h2 { font-size: 1.24rem; font-weight: 700; }
+.month-head b { font-weight: 600; }
 .month-head span { color: var(--label2); font-variant-numeric: tabular-nums; font-size: .94rem; }
 
 /* ---------- Statistik ---------- */
@@ -233,6 +236,9 @@ dialog::backdrop { background: rgba(0, 0, 0, .4); opacity: calc(1 - var(--drag, 
 input::placeholder, textarea::placeholder { color: var(--label3); }
 
 /* Häkchen-Kreis (Personen auswählen) */
+.cell.pay:not(.on) .avatar, .cell.pay:not(.on) .cell-main, .cell.pay:not(.on) .cell-amount { opacity: .45; }
+.stack-btns { display: grid; gap: 10px; margin: 0 var(--side) 28px; }
+.stack-btns .section-foot { margin-bottom: 0; }
 .check { width: 1.45rem; height: 1.45rem; border-radius: 50%; border: 2px solid var(--label3); display: grid; place-items: center; flex: none; color: #fff; }
 .check svg { width: .9rem; height: .9rem; opacity: 0; }
 .on > .check, .check.on { background: var(--tint); border-color: var(--tint); }
@@ -263,7 +269,7 @@ input::placeholder, textarea::placeholder { color: var(--label3); }
 .item.out .item-name, .item.out .item-price { color: var(--label3); text-decoration: line-through; }
 .item .who-note { flex-basis: 100%; padding-left: calc(51px + 12px); font-size: .8rem; color: var(--label2); }
 .pchip { min-height: 2rem; padding: 0 12px; border-radius: 999px; font-size: .85rem; font-weight: 600; background: var(--fill); color: var(--label2); }
-.pchip.on { background: var(--c); color: #fff; }
+.pchip.on { background: var(--c, var(--tint)); color: #fff; }
 .del-x { width: 2rem; height: 2rem; border-radius: 50%; display: grid; place-items: center; color: var(--label3); flex: none; }
 .del-x svg { width: 1.3rem; height: 1.3rem; }
 
@@ -323,12 +329,13 @@ input::placeholder, textarea::placeholder { color: var(--label3); }
 /* Kurzmeldung */
 .toast {
   position: fixed; left: 50%; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + 14px); transform: translateX(-50%);
-  z-index: 100; display: flex; align-items: center; gap: 14px; max-width: calc(100% - 32px);
+  z-index: 100; display: flex; align-items: center; gap: 14px; width: max-content; max-width: calc(100% - 32px);
   padding: 12px 18px; border-radius: 14px; background: light-dark(rgba(30, 30, 32, .92), rgba(235, 235, 245, .95)); color: light-dark(#fff, #000);
   font-size: .9rem; font-weight: 500; box-shadow: var(--shadow); animation: toast .25s ease-out;
 }
 @keyframes toast { from { transform: translate(-50%, 12px); opacity: 0; } }
-.toast button { color: light-dark(#64d2ff, #0a84ff); font-weight: 600; }
+.toast span { min-width: 0; overflow-wrap: anywhere; }
+.toast button { flex: none; color: light-dark(#64d2ff, #0a84ff); font-weight: 600; }
 .note-bar { margin: 0 var(--side) 16px; padding: 10px 14px; border-radius: var(--r); background: light-dark(#fff4e5, #3a2a12); color: light-dark(#8a4b00, #ffd60a); font-size: .85rem; }
 
 /* Leere Zustände */
@@ -428,9 +435,6 @@ button.hero:active { background: var(--pressed); }
 .center { text-align: center; }
 .badge { font-size: .8rem; font-weight: 600; background: var(--fill); color: var(--label2); border-radius: 7px; padding: 3px 9px; white-space: nowrap; }
 .badge.tint { background: var(--tint-soft); color: var(--tint); }
-.choice { padding-block: 14px; }
-.choice .cell-title { font-weight: 600; }
-.choice .cell-sub { font-size: .88rem; line-height: 1.35; }
 .struck { text-decoration: line-through; color: var(--label3); }
 .inline { display: inline-block; width: .9rem; height: .9rem; vertical-align: -2px; }
 .spin.big { display: block; width: 1.6rem; height: 1.6rem; margin: 0 auto 12px; }
@@ -453,13 +457,14 @@ button.hero:active { background: var(--pressed); }
 .chart { text-align: center; }
 .cols { display: flex; align-items: flex-end; gap: 6px; height: 11rem; }
 .col { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 5px; height: 100%; }
-.col b { font-size: .72rem; font-weight: 600; color: var(--label2); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.col i { display: flex; flex-direction: column-reverse; gap: 1.5px; width: 100%; max-width: 34px; min-height: 3px; border-radius: 6px 6px 2px 2px; background: var(--fill); overflow: hidden; flex-shrink: 1; transform-origin: bottom; }
+.col b { flex: none; height: .9rem; line-height: .9rem; font-size: .72rem; font-weight: 600; color: var(--label2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Zahl, Name und zwei Abstände abziehen, sonst werden hohe Säulen gestaucht und sehen gleich aus */
+.col i { display: flex; flex-direction: column-reverse; gap: 1.5px; width: 100%; max-width: 34px; height: calc((100% - 1.95rem - 10px) * var(--h)); min-height: 3px; border-radius: 6px 6px 2px 2px; background: var(--fill); overflow: hidden; flex: none; transform-origin: bottom; }
 .col i:has(u) { background: none; }
 .col i { opacity: .38; }
 .col.cur i, .col.all i { opacity: 1; }
 .col.cur b, .col.cur span { color: var(--label); font-weight: 600; }
-.col span { font-size: .8rem; color: var(--label2); }
+.col span { flex: none; height: 1.05rem; line-height: 1.05rem; font-size: .8rem; color: var(--label2); }
 
 /* ---------- Einstellungen und Profil ---------- */
 img.av { object-fit: cover; }

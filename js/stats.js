@@ -1,13 +1,13 @@
 /* Tab Statistik: die ganze Zusammenfassung. Ein Zeitraum zum Blättern, für alle oder eine Person,
    als Ring nach „Wofür“ oder „Wer“, darunter der Verlauf in denselben Farben. */
-import { esc, eur, eurRound, icon, chevron, category, today, monthLabel, MONTHS_SHORT } from './util.js';
+import { esc, eur, eurRound, icon, chevron, category, today, monthLabel, MONTHS_SHORT, periodName } from './util.js';
 import { state, memberName, namesOf, groupName, expenses } from './state.js';
 import { addMonths, monthOf } from './series.js';
 import { emptyState } from './ui.js';
-import { avatar, categoryPart, einstein, entryRow, personPart, placeholder, selectChip, statsWords } from './views.js';
+import { avatar, categoryPart, einstein, entryRow, personPart, placeholder, rangeFields, selectChip, statsWords } from './views.js';
 import { ringHtml, shareOf, shareSlices, slices, spinRing } from './ring.js';
 
-const PERIODS = [['month', 'Monat'], ['year', 'Jahr'], ['all', 'Gesamt']];
+const PERIODS = [['month', 'Monat'], ['year', 'Jahr'], ['all', 'Gesamt'], ['range', 'Zeitraum']];
 const sum = (list, value) => list.reduce((s, e) => s + value(e), 0);
 const BY = [['what', 'Wofür'], ['who', 'Wer']];
 
@@ -52,11 +52,13 @@ let played = { key: '', parts: [] }; // was zuletzt animiert wurde
 export function statsView() {
   const wait = placeholder('Statistik');
   if (wait) return wait;
-  const { period, group } = state.stats;
+  const { group, from, to } = state.stats;
+  const range = state.stats.period === 'range';
+  const period = range ? 'all' : state.stats.period; // ein freier Zeitraum ist „Gesamt“ mit weniger Einträgen
   const people = statsPeople();
   const at = statsMonth();
   const value = (e) => (people.length ? shareOf(e, people) : e.amount);
-  const all = expenses().filter((e) => (!group || e.group === group) && value(e) > 0);
+  const all = expenses().filter((e) => (!group || e.group === group) && value(e) > 0 && (!range || ((!from || e.date >= from) && (!to || e.date <= to))));
   const inPeriod = (e) => period === 'all' || e.date.startsWith(period === 'year' ? at.slice(0, 4) : at);
   const list = all.filter(inPeriod);
   const total = sum(list, value);
@@ -68,21 +70,22 @@ export function statsView() {
   // „Wer“ zeigt für die ganze Gruppe, wer bezahlt hat; bei ausgewählten Personen, was auf jede entfällt
   const divide = by === 'what' ? (l) => slices(l, (e) => category(e.cat).id, value) : people.length ? (l) => shareSlices(l, people) : (l) => slices(l, (e) => e.paidBy);
   const parts = divide(list).map(by === 'who' ? personPart : categoryPart);
-  shown = { key: [period, at, people, group, by].join(), parts };
+  shown = { key: [period, at, people, group, by, range && [from, to]].join(), parts };
   const biggest = [...list].sort((a, b) => value(b) - value(a)).slice(0, 5);
 
   const step = period === 'year' ? 12 : 1;
   const newest = [monthOf(today()), ...all.map((e) => monthOf(e.date))].sort().pop();
   const atEnd = period === 'year' ? at.slice(0, 4) >= newest.slice(0, 4) : at >= newest;
   return `<h1 class="large-title">Statistik</h1>
-    <div class="seg-wrap"><div class="seg">${PERIODS.map(([v, l]) => `<button class="${period === v ? 'on' : ''}" aria-pressed="${period === v}" data-act="stats-period" data-id="${v}">${l}</button>`).join('')}</div></div>
+    <div class="seg-wrap"><div class="seg">${PERIODS.map(([v, l]) => `<button class="${state.stats.period === v ? 'on' : ''}" aria-pressed="${state.stats.period === v}" data-act="stats-period" data-id="${v}">${l}</button>`).join('')}</div></div>
     <div class="chips wrap" role="group" aria-label="Personen auswählen">
       ${personChips(people)}
       ${state.groups.length ? selectChip('sGroup', group ? groupName(group) : 'Alle Anlässe', group, [['', 'Alle Anlässe'], ...state.groups.map((g) => [g.id, g.name])]) : ''}
     </div>
+    ${range ? `<div class="section">${rangeFields('s', from, to)}</div>` : ''}
     ${einstein(statsWords(all, period, at, value))}
     <div class="section"><div class="recap">
-      ${period === 'all' ? '<div class="period"><h2>Gesamt</h2></div>' : `<div class="period">
+      ${period === 'all' ? `<div class="period"><h2>${range && to ? periodName(from, to) : 'Gesamt'}</h2></div>` : `<div class="period">
         <button class="step" data-act="stats-step" data-id="${-step}" aria-label="Früher">${icon('chevronLeft')}</button>
         <h2>${period === 'year' ? at.slice(0, 4) : monthLabel(at)}</h2>
         <button class="step" data-act="stats-step" data-id="${step}" aria-label="Später" ${atEnd ? 'disabled' : ''}>${icon('chevron')}</button></div>`}
@@ -132,7 +135,7 @@ function courseSection(all, { period, at, by, value, divide, parts, average }) {
       <div class="cols">${cols.map((c, i) => `
         <button class="col ${period !== 'month' ? 'all' : c.key === at ? 'cur' : ''}" style="--i:${i}" data-act="${c.act}" data-id="${c.key}" aria-label="${c.title}: ${eur(values[i])}">
           <b>${cols.length <= 6 && values[i] ? eurRound(values[i]) : ''}</b>
-          <i style="height:${(values[i] / top) * 100}%">${divide(c.list).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map((p) => `<u style="flex:${p.value};background:${esc(make(p).color)}"></u>`).join('')}</i>
+          <i style="--h:${values[i] / top}">${divide(c.list).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map((p) => `<u style="flex:${p.value};background:${esc(make(p).color)}"></u>`).join('')}</i>
           <span>${cols.length > 6 && c.act === 'stats-month' ? c.label[0] : c.label}</span></button>`).join('')}</div>
     </div></div>`;
 }

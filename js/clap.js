@@ -104,7 +104,7 @@ export function holdToClap(box, button, { hold, early, hit, done }) {
     finger = [dx, dy]; began = performance.now();
     button.classList.add('held');
     hold();
-    if (!img || calm()) { await wait(HOLD); if (ours()) { striking = true; hit(); done(); } return; }
+    if (!img || calm()) { await wait(HOLD); if (ours()) { striking = true; hit(); swallowClick(); done(); } return; }
     const { ready } = layout();
     takeOver();
     box.classList.add('clapping');
@@ -124,6 +124,7 @@ export function holdToClap(box, button, { hold, early, hit, done }) {
     navigator.vibrate?.(25);
     hit();
     await wait(420);
+    swallowClick();
     done();
   }
   /** Losgelassen, bevor er zuschlägt: Er nimmt die Pfote herunter und setzt sich wieder. */
@@ -161,6 +162,17 @@ export function holdToClap(box, button, { hold, early, hit, done }) {
     if (box.hidden || !box.classList.contains('say') || button.matches('.held, .hit')) return;
     layout();
   });
+
+  /** Liegt der Finger beim Öffnen noch auf, drückt das Loslassen sonst auf das, was dahinter zum Vorschein kommt. */
+  function swallowClick() {
+    if (pointer === null) return;
+    const block = (e) => { e.preventDefault(); e.stopPropagation(); };
+    const free = () => window.removeEventListener('click', block, true);
+    window.addEventListener('click', block, true);
+    ['pointerup', 'pointercancel'].forEach((name) => window.addEventListener(name, () => setTimeout(free, 350), { capture: true, once: true }));
+    window.addEventListener('pointerdown', free, { capture: true, once: true }); // der nächste Tipp zählt wieder
+    setTimeout(free, 6000);
+  }
 
   const reset = () => { // für die nächste Begrüßung zurücksetzen
     run += 1; pointer = null; striking = false;

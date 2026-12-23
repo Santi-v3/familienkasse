@@ -27,6 +27,9 @@ function detailBody(id) {
   if (!e) return null;
   const weights = ['shares', 'items'].includes(e.split?.mode) ? e.split.parts || {} : {};
   const by = state.members.find((m) => m.userId && m.userId === e.createdBy);
+  const stampOf = (at) => esc(new Date(at).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }));
+  const editor = state.members.find((m) => m.userId && m.userId === e.updatedBy);
+  const edited = e.createdAt && e.updatedAt && new Date(e.updatedAt) - new Date(e.createdAt) > 1000;
   const split = e.split?.mode === 'items'; // sonst sind die Artikel nur zur Info da
   const items = (e.items || []).map((i) => ({ ...i, on: i.on !== false, who: Array.isArray(i.who) ? i.who : i.who ? [i.who] : [] }));
   return `
@@ -54,6 +57,6 @@ function detailBody(id) {
     ${seriesSection('expenses', e)}
     <div class="section">
       <div class="list"><button class="cell destructive" data-act="delete-entry" data-col="expenses" data-id="${esc(e.id)}">Eintrag löschen</button></div>
-      <p class="section-foot center">${e.fromRepeat ? `${icon('repeat', 'inline')} Automatisch eingetragen` : `Eingetragen${by ? ` von ${esc(by.name)}` : ''}${e.createdAt ? ` am ${esc(new Date(e.createdAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' }))}` : ''}`}</p>
+      <p class="section-foot center">${e.fromRepeat ? `${icon('repeat', 'inline')} Automatisch eingetragen` : `Eingetragen${by ? ` von ${esc(by.name)}` : ''}${e.createdAt ? ` am ${stampOf(e.createdAt)}` : ''}`}${edited ? `<br>Zuletzt geändert${editor ? ` von ${esc(editor.name)}` : ''} am ${stampOf(e.updatedAt)}` : ''}</p>
     </div>`;
 }

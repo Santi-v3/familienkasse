@@ -137,7 +137,7 @@ box.addEventListener('click', async (e) => {
   if (saying) meowOnce(); else tapped();
 });
 
-/** @param {(final: boolean) => ({ html: string, story: object } | null)} content  liefert den Inhalt, sobald die Daten da sind */
+/** @param {(final: boolean) => ({ html: string, story: object, sure: boolean } | null)} content  liefert den Inhalt, sobald die Daten da sind */
 async function perform(content) {
   const name = store.get(NAME);
   const text = name ? `Willkommen, ${name}!` : 'Willkommen!';
@@ -169,10 +169,19 @@ async function perform(content) {
     if (!news) await wait(150);
   }
   if (!news) { close(); return; }
-  $('.hello-news', box).innerHTML = news.html;
-  box.classList.add('card');
-  await wait(350);
-  if (!leaving && !box.hidden) story = playStory($('.hello-news', box), news.story);
+  const open = () => !leaving && !box.hidden;
+  const tell = async () => {
+    $('.hello-news', box).innerHTML = news.html;
+    box.classList.add('card');
+    await wait(350);
+    if (open()) story = playStory($('.hello-news', box), news.story);
+  };
+  await tell();
+  if (news.sure) return;
+  let fresh = null; // langsames Netz: erzählen, sobald die Daten da sind
+  while (open() && !fresh) { await wait(400); fresh = content(false); }
+  if (!open()) return;
+  story?.stop(); news = fresh; await tell();
 }
 
 export function greet(content) {

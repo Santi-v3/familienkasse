@@ -1,9 +1,11 @@
 /* Die Tabs Übersicht, Einträge und Gruppe (Statistik: stats.js). */
-import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, dateLabel } from './util.js';
+import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, dateLabel, periodName } from './util.js';
 import {
-  state, prefs, member, memberName, namesOf, memberColor, activeMembers, leftIn, me, hasAccount, isOwner, groupName, expenses, allEntries, isIncome, currentBalances, currentTransfers,
+  state, prefs, member, memberName, namesOf, memberColor, activeMembers, usualShare, leftIn, me, hasAccount, isOwner, groupName, expenses, payments, allEntries, isIncome, currentBalances, currentTransfers,
 } from './state.js';
-import { monthOf, upcoming } from './series.js';
+import { dateIn, monthOf, upcoming } from './series.js';
+import { LAST_DAY, openIn } from './settle.js';
+import { dueCard, settleDayField } from './settlement.js';
 import { emptyState } from './ui.js';
 import { fold, slices } from './ring.js';
 import { storyHtml } from './story.js';
@@ -22,6 +24,10 @@ export const paymentTitle = (p) => (isIncome(p) ? p.title || 'Geldeingang' : `${
 export const selectChip = (id, label, value, options) => `
   <label class="chip select ${value ? 'on' : ''}">${esc(label)} ${icon('chevronDown')}
     <select id="${id}" aria-label="${esc(options[0][1])}">${options.map(([v, l]) => `<option value="${esc(v)}" ${v === value ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+
+/** Von–bis zum Filtern und Begleichen. */
+export const rangeFields = (id, from, to) => `<div class="list"><label class="cell field"><span>Von</span><input type="date" id="${id}From" value="${esc(from)}"></label>
+  <label class="cell field"><span>Bis</span><input type="date" id="${id}To" value="${esc(to)}"></label></div>`;
 
 /** Eine Zeile für Ausgabe, Geldübergabe oder Geldeingang. */
 export function entryRow(x) {
@@ -44,7 +50,7 @@ function paymentRow(p) {
   return `<button class="cell has-icon" data-act="open-payment" data-id="${esc(p.id)}">
     <span class="icon round" style="background:${income ? '#34c759' : 'var(--tint)'}">${icon(income ? 'inbox' : 'arrows')}</span>
     <span class="cell-main"><span class="cell-title clamp2">${esc(paymentTitle(p))}</span>
-      <span class="cell-sub">${income ? `bei ${esc(memberName(p.to))}, gehört ${esc(memberName(p.from))}` : 'Geld übergeben'} · ${dateLabel(p.date)} ${p.repeat || p.fromRepeat ? icon('repeat') : ''}</span></span>
+      <span class="cell-sub">${income ? `bei ${esc(memberName(p.to))}, gehört ${esc(memberName(p.from))}` : p.settles && p.note ? esc(p.note) : 'Geld übergeben'} · ${dateLabel(p.date)} ${p.repeat || p.fromRepeat ? icon('repeat') : ''}</span></span>
     <span class="cell-amount">${eur(p.amount)}</span>${chevron()}</button>`;
 }
 
@@ -97,15 +103,16 @@ export const categoryPart = (p) => ({ ...p, name: category(p.id).name, color: ca
 /**
  * Inhalt der Begrüßung: nur was andere eingetragen haben, seit man weg war, und was das am eigenen Stand ändert.
  * @param {{ at: string, seen: object, net?: number } | null} note  Merkzettel vom letzten Besuch
- * @returns {{ html: string, story: object }}
+ * @param {boolean} sure  false: Die Daten sind noch vom letzten Mal, weil das Internet langsam ist oder fehlt
+ * @returns {{ html: string, story: object, sure: boolean }}
  */
-export function welcomeCard(note) {
-  if (!note) return { html: '<p class="hello-since">Schön, dass du da bist.</p>', story: {} }; // erster Besuch auf diesem Gerät
+export function welcomeCard(note, sure = true) {
+  if (!note) return { html: '<p class="hello-since">Schön, dass du da bist.</p>', story: {}, sure }; // erster Besuch auf diesem Gerät
   const { added, changed, removed } = findNews(allEntries(), note, state.uid);
   const rows = [...added, ...changed];
   const summary = [added.length ? `${added.length} ${added.length === 1 ? 'neuer Eintrag' : 'neue Einträge'}` : '', changed.length ? `${changed.length} geändert` : '', removed ? `${removed} gelöscht` : ''].filter(Boolean).join(', ');
   const since = when(new Date(note.at), new Date());
-  if (!summary) return { html: `<p class="hello-since">Seit ${since} hat sich nichts geändert.</p>`, story: {} };
+  if (!summary) return { html: `<p class="hello-since">${sure ? `Seit ${since} hat sich nichts geändert.` : navigator.onLine ? 'Ich schaue noch nach, was neu ist …' : 'Kein Internet. Du siehst den Stand vom letzten Mal.'}</p>`, story: {}, sure };
 
   const spent = added.filter((x) => x.type === 'expense');
   const several = spent.length > 1;
@@ -115,7 +122,7 @@ export function welcomeCard(note) {
     who: several ? slices(spent, (e) => e.paidBy).map(personPart) : [],
     what: several ? fold(slices(spent, (e) => category(e.cat).id), 5, 'sonstiges').map(categoryPart).map((p) => ({ ...p, name: p.name.split(' & ')[0] })) : [],
   };
-  return { story, html: `<p class="hello-since">Seit ${since}: ${summary}</p>${storyHtml(story)}${standing(note.net)}` };
+  return { story, sure, html: `<p class="hello-since">Seit ${since}: ${summary}</p>${storyHtml(story)}${standing(note.net)}` };
 }
 /** Eigener Stand, wenn er sich seit dem letzten Besuch geändert hat. */
 function standing(before) {
@@ -135,8 +142,9 @@ export function overview() {
   if (wait) return wait;
 
   const net = currentBalances();
-  const transfers = currentTransfers();
   const m = me();
+  const mine = (t) => t.from === m?.id || t.to === m?.id;
+  const transfers = [...currentTransfers()].sort((a, b) => mine(b) - mine(a)); // eigene zuerst
   const ym = monthOf(today());
   const thisMonth = expenses().filter((e) => monthOf(e.date) === ym);
   const total = thisMonth.reduce((s, e) => s + e.amount, 0);
@@ -154,6 +162,7 @@ export function overview() {
   return `${largeTitle('Übersicht')}
     ${einstein(overviewWords(transfers, m))}
     ${hero}
+    ${dueCard()}
     ${activeMembers().length < 2 ? inviteCard() : ''}
     <div class="actions">
       <button class="btn primary" data-act="new-entry">${icon('plus')}Eintrag</button>
@@ -167,8 +176,9 @@ export function overview() {
             ${avatar(t.from, 's')}<span class="cell-main"><span class="cell-title wrap"><b>${esc(memberName(t.from))}</b> zahlt an <b>${esc(memberName(t.to))}</b></span></span>
             <span class="cell-amount">${eur(t.amount)}</span>${chevron()}</button>`).join('')
           : `<div class="cell"><span class="icon round" style="background:#34c759">${icon('check')}</span><span class="cell-main"><span class="cell-title">Niemand schuldet etwas</span></span></div>`}
+          ${expenses().length ? `<button class="cell action" data-act="settle-period">${icon('check')}<span class="cell-main"><span class="cell-title">Monat oder Zeitraum begleichen</span></span></button>` : ''}
         </div>
-        ${transfers.length ? '<p class="section-foot">Antippen, um zu erinnern oder die Zahlung einzutragen.</p>' : ''}
+        ${transfers.length ? '<p class="section-foot">Zeile antippen, um zu erinnern oder nur diese Zahlung einzutragen.</p>' : ''}
       </div>
       <div class="section">
         <div class="section-head"><h2>Kontostand</h2></div>
@@ -203,6 +213,7 @@ export function entriesView(root) {
     root.innerHTML = `${largeTitle('Einträge')}
       <label class="search">${icon('search')}<input type="search" id="q" placeholder="Suchen" aria-label="Einträge durchsuchen" autocomplete="off"></label>
       <div class="chips" id="xFilters"></div>
+      <div id="xRange" hidden><div class="section">${rangeFields('x', '', '')}</div></div>
       <div id="xList"></div>`;
     root.dataset.built = '1';
     $('#q', root).value = state.filter.q;
@@ -211,14 +222,17 @@ export function entriesView(root) {
   const months = [...new Set(allEntries().map((x) => monthOf(x.date)))];
   const kind = KINDS.find(([k]) => k === f.cat)?.[1];
   $('#xFilters', root).innerHTML = [
-    f.cat || f.people.length || f.month || f.group ? `<button class="chip clear" data-act="clear-filter" aria-label="Filter zurücksetzen">${icon('x')}</button>` : '',
-    selectChip('fMonth', f.month ? monthLabel(f.month) : 'Monat', f.month, [['', 'Alle Monate'], ...months.map((k) => [k, monthLabel(k)])]),
+    f.cat || f.people.length || f.month || f.range || f.group ? `<button class="chip clear" data-act="clear-filter" aria-label="Filter zurücksetzen">${icon('x')}</button>` : '',
+    selectChip('fMonth', f.range ? rangeLabel(f) : f.month ? monthLabel(f.month) : 'Zeitraum', f.range ? 'range' : f.month, [['', 'Alle Monate'], ['range', 'Von – bis …'], ...months.map((k) => [k, monthLabel(k)])]),
     selectChip('fCat', kind || (f.cat ? category(f.cat).name : 'Art'), f.cat, [['', 'Alle Arten'], ...KINDS, ...CATEGORIES.map((c) => [c.id, c.name])]),
     selectChip('fPerson', namesOf(f.people) || 'Person', f.people.join(), [['', 'Alle Personen'], ...(f.people.length > 1 ? [[f.people.join(), namesOf(f.people)]] : []), ...state.members.map((x) => [x.id, x.name])]),
     state.groups.length ? selectChip('fGroup', f.group ? groupName(f.group) : 'Anlass', f.group, [['', 'Alle Anlässe'], ...state.groups.map((g) => [g.id, g.name])]) : '',
   ].join('');
+  $('#xRange', root).hidden = !f.range;
+  for (const [id, v] of [['xFrom', f.from], ['xTo', f.to]]) { const el = $(`#${id}`, root); if (el.value !== v && document.activeElement !== el) el.value = v; }
   drawEntryList();
 }
+const rangeLabel = ({ from, to }) => (to ? periodName(from, to) : from ? `ab ${dateLabel(from)}` : 'Von – bis');
 export function drawEntryList() {
   const el = $('#xList'); if (!el) return;
   const f = state.filter;
@@ -227,21 +241,42 @@ export function drawEntryList() {
   const matchesKind = (x) => !f.cat || (f.cat === '_exp' ? isExp(x) : f.cat === '_pay' ? !isExp(x) && !isIncome(x) : f.cat === '_inc' ? !isExp(x) && isIncome(x) : isExp(x) && x.cat === f.cat);
   const matchesPerson = (x) => !f.people.length || f.people.some((id) => [x.paidBy, x.from, x.to].includes(id) || x.shares?.[id] > 0);
   const text = (x) => [x.title, x.notes, x.note, isExp(x) ? category(x.cat).name : paymentTitle(x), memberName(x.paidBy || x.from), ...(x.items || []).map((i) => i.name)].join(' ').toLowerCase();
-  const rows = allEntries().filter((x) => matchesKind(x) && matchesPerson(x) && (!f.month || monthOf(x.date) === f.month) && (!f.group || x.group === f.group) && (!q || text(x).includes(q)));
+  const rows = allEntries().filter((x) => matchesKind(x) && matchesPerson(x) && (!f.month || monthOf(x.date) === f.month) && (!f.range || ((!f.from || x.date >= f.from) && (!f.to || x.date <= f.to))) && (!f.group || x.group === f.group) && (!q || text(x).includes(q)));
   const byMonth = new Map();
   for (const r of rows) byMonth.set(monthOf(r.date), [...(byMonth.get(monthOf(r.date)) || []), r]);
-  el.innerHTML = rows.length ? [...byMonth].map(([k, list]) => {
+  const settled = (k) => { // Monat vorbei und nichts mehr offen
+    const to = dateIn(k, LAST_DAY);
+    return to < today() && activeMembers().length > 1 && !openIn(expenses(), payments(), { to, simplify: Boolean(state.household?.settings?.simplify) }).transfers.length;
+  };
+  el.innerHTML = (f.range && rows.length ? rangeSum(rows.filter(isExp)) : '') + (rows.length ? [...byMonth].map(([k, list]) => {
     const spent = list.filter(isExp).reduce((s, r) => s + r.amount, 0);
     return `<div class="section">
-      <div class="month-head"><h2>${monthLabel(k)}</h2><span>${spent ? `${eurRound(spent)} ausgegeben` : ''}</span></div>
+      <div class="month-head"><h2>${monthLabel(k)}</h2><span>${settled(k) ? '<b class="pos">beglichen</b> · ' : ''}${spent ? `${eurRound(spent)} ausgegeben` : ''}</span></div>
       <div class="list">${list.map(entryRow).join('')}</div>
     </div>`;
   }).join('')
-    : `<div class="section"><div class="list">${q || f.cat || f.people.length || f.month || f.group ? emptyState('search', 'Nichts gefunden', 'Versuch es mit einem anderen Suchwort oder Filter.') : emptyState('doc', 'Noch keine Einträge', 'Tippe oben rechts auf das Plus.')}</div></div>`;
+    : `<div class="section"><div class="list">${q || f.cat || f.people.length || f.month || f.range || f.group ? emptyState('search', 'Nichts gefunden', 'Versuch es mit einem anderen Suchwort oder Filter.') : emptyState('doc', 'Noch keine Einträge', 'Tippe oben rechts auf das Plus.')}</div></div>`);
+}
+function rangeSum(list) {
+  const m = me();
+  return `<div class="section"><div class="list"><div class="cell"><span class="cell-main"><span class="cell-title">${list.length === 1 ? '1 Ausgabe' : `${list.length} Ausgaben`}</span>${m ? `<span class="cell-sub">dein Anteil ${eur(list.reduce((s, e) => s + (e.shares?.[m.id] || 0), 0))}</span>` : ''}</span><span class="cell-amount">${eur(list.reduce((s, e) => s + e.amount, 0))}</span></div></div></div>`;
 }
 
 /* ---------- Gruppe ---------- */
+/** Umschalter oben im neuen Eintrag. */
+export const entryKinds = (on) => `<div class="seg kinds" role="group" aria-label="Art des Eintrags">${[['expense', 'Ausgabe'], ['transfer', 'Geldübergabe'], ['income', 'Geldeingang']]
+  .map(([k, label]) => `<button type="button" class="${k === on ? 'on' : ''}" aria-pressed="${k === on}" ${k === on ? '' : `data-act="new-${k}"`}>${label}</button>`).join('')}</div>`;
 export const navRow = (act, title, value = '', id = '') => `<button class="cell" data-act="${act}" ${id ? `data-id="${esc(id)}"` : ''}><span class="cell-main"><span class="cell-title">${title}</span></span><span class="cell-value">${esc(value)}</span>${chevron()}</button>`;
+function usualShares(people) {
+  if (people.length < 2) return '';
+  return `<div class="section">
+      <div class="section-head"><h2>Übliche Anteile</h2></div>
+      <div class="list">${people.map((x) => { const n = usualShare(x.id); return `<div class="cell">${avatar(x.id)}<span class="cell-main"><span class="cell-title">${esc(x.name)}</span></span>
+        <span class="stepper"><button type="button" data-act="usual-share" data-id="${esc(x.id)}" data-step="-1" ${n < 2 ? 'disabled' : ''} aria-label="Weniger Anteile für ${esc(x.name)}">−</button><span class="share-val">${n}</span><button type="button" data-act="usual-share" data-id="${esc(x.id)}" data-step="1" ${n > 8 ? 'disabled' : ''} aria-label="Mehr Anteile für ${esc(x.name)}">+</button></span></div>`; }).join('')}
+      </div>
+      <p class="section-foot">So wird jede neue Ausgabe vorausgefüllt, bei allen in der Gruppe. Zahlt jemand für ein Kind mit, stell 2 ein. Bei jeder Ausgabe lässt es sich noch ändern.</p>
+    </div>`;
+}
 const memberNote = (m) => (m.archived ? 'nicht mehr dabei' : !hasAccount(m) ? 'ohne Konto' : m.userId === state.household?.created_by ? 'verwaltet die Gruppe' : '');
 export function groupView() {
   const wait = placeholder('Gruppe');
@@ -263,11 +298,13 @@ export function groupView() {
       </div>
       <p class="section-foot">Verschickt einen Link. Wer ihn antippt, erstellt ein Konto und ist dabei. Schick ihn nur Leuten, die alle Einträge sehen dürfen.</p>
     </div>
+    ${usualShares(members.filter((x) => !x.archived))}
     <div class="section">
       <div class="section-head"><h2>Verwalten</h2></div>
       <div class="list">
         ${navRow('series', 'Daueraufträge', series.length || 'keine')}
         ${navRow('groups', 'Anlässe', state.groups.length || 'keine')}
+        ${settleDayField()}
         ${navRow('rename-household', 'Name der Gruppe')}
         ${navRow('add-member', 'Person ohne Konto hinzufügen')}
         ${isOwner() ? navRow('renew-link', 'Einladungslink erneuern') : ''}

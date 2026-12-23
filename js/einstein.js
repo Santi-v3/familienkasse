@@ -6,6 +6,8 @@ import { addMonths, monthOf } from './series.js';
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
 const month = (ym) => MONTHS[Number(ym.slice(5)) - 1];
 /** Ganze Euro reichen beim Erzählen; kleine Beträge genau. */
+/** Schulden immer auf den Cent, sonst passt der Satz nicht zu den Zahlen darunter. */
+const exact = (cents) => `${(Math.abs(cents) / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 export const about = (cents) => (Math.abs(cents) >= 2000
   ? `${String(Math.round(Math.abs(cents) / 100)).replace(/\B(?=(\d{3})+$)/g, '.')} €`
   : `${(Math.abs(cents) / 100).toFixed(2).replace('.', ',')} €`);
@@ -84,11 +86,11 @@ export function tellOverview({ name, hour, today, people, entries, owe, get, sta
   if (owe.length && get.length) { // beides: Der Unterschied zählt, sonst widerspricht Einstein dem Stand darunter
     const net = sum(get, (x) => x.amount) - sum(owe, (x) => x.amount);
     const who = (list) => (list.length === 1 ? list[0].name : `${list.length} Leute`);
-    return say(`${who(get)} ${get.length === 1 ? 'schuldet' : 'schulden'} dir noch ${about(sum(get, (x) => x.amount))}, und du schuldest ${owe.length === 1 ? who(owe) : `${owe.length} Leuten`} ${about(sum(owe, (x) => x.amount))}.${net ? ` Unterm Strich ${net > 0 ? 'bekommst du' : 'zahlst du'} ${about(net)}.` : ' Das gleicht sich aus.'}`);
+    return say(`${who(get)} ${get.length === 1 ? 'schuldet' : 'schulden'} dir noch ${exact(sum(get, (x) => x.amount))}, und du schuldest ${owe.length === 1 ? who(owe) : `${owe.length} Leuten`} ${exact(sum(owe, (x) => x.amount))}.${net ? ` Unterm Strich ${net > 0 ? 'bekommst du' : 'zahlst du'} ${exact(net)}.` : ' Das gleicht sich aus.'}`);
   }
-  if (owe.length === 1) return say(`Du schuldest ${owe[0].name} noch ${about(owe[0].amount)}. Tippe unten auf die Zeile, wenn du gezahlt hast.`);
-  if (owe.length) return say(`Bei ${owe.length} Leuten hast du noch etwas offen, zusammen ${about(sum(owe, (x) => x.amount))}.`);
-  if (get.length) return say(`${get.length === 1 ? get[0].name : `${get.length} Leute`} ${get.length === 1 ? 'schuldet' : 'schulden'} dir noch ${about(sum(get, (x) => x.amount))}. Soll ich erinnern? Tippe unten auf die Zeile.`);
+  if (owe.length === 1) return say(`Du schuldest ${owe[0].name} noch ${exact(owe[0].amount)}. Tippe unten auf die Zeile, wenn du gezahlt hast.`);
+  if (owe.length) return say(`Bei ${owe.length} Leuten hast du noch etwas offen, zusammen ${exact(sum(owe, (x) => x.amount))}.`);
+  if (get.length) return say(`${get.length === 1 ? get[0].name : `${get.length} Leute`} ${get.length === 1 ? 'schuldet' : 'schulden'} dir noch ${get.length > 1 ? 'zusammen ' : ''}${exact(sum(get, (x) => x.amount))}. Soll ich erinnern? Tippe unten auf die Zeile.`);
   return say(`Alles ausgeglichen. ${stats || 'Schnurr!'}`);
 }
 

@@ -1,5 +1,5 @@
 /* Speichern, Ändern, Löschen – mit verständlichen Fehlermeldungen. */
-import { state } from './state.js';
+import { state, changed } from './state.js';
 import { isOffline } from './store.js';
 import { toast } from './ui.js';
 
@@ -17,6 +17,18 @@ export const newId = (col) => state.backend.store.collection(col).doc().id;
 
 export async function save(col, id, doc) {
   try { await ref(col, id).set(doc); return true; } catch (e) { toast(errorText(e)); return false; }
+}
+/** Legt etwas an, ohne je etwas zu überschreiben: Gibt es die Kennung schon, bleibt alles, wie es ist. */
+export async function create(col, id, doc) {
+  try { await ref(col, id).create(doc); return true; } catch (e) { toast(errorText(e)); return false; }
+}
+/** Einstellungen der ganzen Gruppe. Liest vorher den neuesten Stand, damit nichts von anderen Geräten verloren geht. */
+export async function saveSettings(fields) {
+  try {
+    const now = await state.backend.readHousehold();
+    state.household = await state.backend.updateHousehold({ settings: { ...(now || state.household).settings, ...fields } });
+    return true;
+  } catch (e) { toast(errorText(e)); return false; } finally { changed(); }
 }
 export async function patch(col, id, fields) {
   try { await ref(col, id).update(fields); return true; } catch (e) { toast(errorText(e)); return false; }

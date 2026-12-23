@@ -1,14 +1,15 @@
 /* Ausgabe anlegen oder bearbeiten – inklusive Bon-Scan, Aufteilung nach
    Anteilen oder Artikeln, Notizen, Fotos und Daueraufträgen. */
-import { $, $$, esc, eur, icon, parseCents, centsToInput, fmtNumber, today, CATEGORIES } from './util.js';
-import { state, prefs, member, memberName, memberColor, activeMembers, me, expenses, byNewest } from './state.js';
+import { $, $$, esc, eur, icon, parseCents, centsToInput, fmtNumber, today, CATEGORIES, category } from './util.js';
+import { state, prefs, member, memberName, memberColor, activeMembers, me, expenses, byNewest, usualShare } from './state.js';
 import { templateOf } from './series.js';
 import { splitExpense, splitByItems, sumItems } from './money.js';
-import { openSheet, closeSheet, toast } from './ui.js';
+import { commonTitles, guessCategory } from './guess.js';
+import { openSheet, closeSheet, toast, confirmBox } from './ui.js';
 import { save, newId, shrinkImage, uploadPhoto, deletePhoto } from './data.js';
 import { saveInSeries, untilOptions } from './recurring.js';
 import { notifyEntry } from './push.js';
-import { avatar } from './views.js';
+import { avatar, entryKinds } from './views.js';
 
 const MODES = [['equal', 'Gleich'], ['shares', 'Anteile'], ['items', 'Artikel'], ['exact', 'Beträge']];
 const HINTS = {
@@ -45,7 +46,7 @@ export function openEditor(existing = null, opts = {}) {
   if (payer && !people.some((p) => p.id === payer) && member(payer)) people.push(member(payer));
 
   let mode = d?.mode || existing?.split?.mode || 'shares';
-  const weights = Object.fromEntries(people.map((p) => [p.id, 1]));
+  const weights = Object.fromEntries(people.map((p) => [p.id, existing ? 1 : usualShare(p.id)]));
   const exact = {};
   if (d) { Object.assign(weights, d.weights); Object.assign(exact, d.exact); }
   else if (existing) {
@@ -65,6 +66,9 @@ export function openEditor(existing = null, opts = {}) {
     original: [...(existing?.photos || [])],
     fresh: (d?.photos || []).filter((p) => !existing?.photos?.includes(p)), // neu hochgeladen, noch nicht gesichert
     uploading: 0,
+    // Betrag vom Bon: gilt, auch wenn die gelesenen Artikel nicht genau dazu passen
+    scanned: d ? Boolean(d.scanned) : Boolean(existing?.items?.length && sumItems(existing.items.map(normItem)) !== existing.amount),
+    catChosen: Boolean(existing || d),
   };
 
   const groups = state.groups;
@@ -75,7 +79,7 @@ export function openEditor(existing = null, opts = {}) {
     left: 'Abbrechen', right: 'Sichern', rightAct: 'editor-save',
     touched: Boolean(d || opts.scanFile),
     onClose: () => { if (E && !E.saved) E.fresh.forEach(deletePhoto); E = null; },
-    body: `
+    body: `${existing || d ? '' : entryKinds('expense')}
       <div class="section"><div class="list">
         <label class="cell action has-icon"><span class="icon" style="background:var(--tint)">${icon('camera')}</span>
           <span class="cell-main"><span class="cell-title">Bon scannen</span><span class="cell-sub" id="scanInfo">Betrag, Datum und Artikel automatisch erkennen</span></span>
@@ -88,14 +92,15 @@ export function openEditor(existing = null, opts = {}) {
       </div>
 
       <div class="section"><div class="list">
-        <label class="cell"><input class="title-input" id="eTitle" placeholder="Wofür? z. B. Wocheneinkauf" value="${esc(src.title || '')}" autocomplete="off" aria-label="Wofür"></label>
+        <label class="cell"><input class="title-input" id="eTitle" placeholder="Wofür? z. B. Wocheneinkauf" value="${esc(src.title || '')}" autocomplete="off" list="eTitles" aria-label="Wofür"></label>
+        <datalist id="eTitles">${commonTitles(expenses()).map((t) => `<option value="${esc(t)}"></option>`).join('')}</datalist>
       </div></div>
 
       <div class="section"><div class="list">
         <label class="cell field"><span>Datum</span><input type="date" id="eDate" value="${esc(src.date || today())}"></label>
         <label class="cell field"><span>Kategorie</span><select id="eCat">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === (src.cat || 'lebensmittel') ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
         <label class="cell field"><span>Bezahlt von</span><select id="ePaid">${people.map((p) => `<option value="${esc(p.id)}" ${p.id === payer ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
-        ${groups.length ? `<label class="cell field"><span>Anlass</span><select id="eGroup"><option value="">Keine</option>${groups.map((g) => `<option value="${esc(g.id)}" ${g.id === (src.group || '') ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>` : ''}
+        ${groups.length ? `<label class="cell field"><span>Anlass</span><select id="eGroup"><option value="">Keiner</option>${groups.map((g) => `<option value="${esc(g.id)}" ${g.id === (src.group || '') ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>` : ''}
         ${series ? '' : `<label class="cell field"><span>Wiederholen</span><select id="eRepeat"><option value="">Nie</option><option value="monthly" ${src.repeat === 'monthly' ? 'selected' : ''}>Jeden Monat</option></select>${icon('chevronDown', 'chev')}</label>
         <label class="cell field" id="untilRow" hidden><span>Endet</span><select id="eUntil">${untilOptions(src.until)}</select>${icon('chevronDown', 'chev')}</label>`}
       </div>
@@ -114,7 +119,7 @@ export function openEditor(existing = null, opts = {}) {
       <div class="section" id="eItemBox" hidden>
         <div class="section-head"><h2>Artikel</h2><span class="muted small" id="eItemSum"></span></div>
         <div class="list" id="eItems"></div>
-        <p class="section-foot">Der Betrag oben rechnet sich aus den Artikeln. Schalter aus = zahlt die Person, die bezahlt hat, selbst.</p>
+        <p class="section-foot"><span id="eItemInfo"></span> Schalter aus = zahlt die Person, die bezahlt hat, selbst.</p>
       </div>
 
       <div class="section"><div class="list">
@@ -141,7 +146,7 @@ export function openEditor(existing = null, opts = {}) {
 function drawPeople() {
   const el = $('#ePeople'); if (!el) return;
   $$('#eModes button').forEach((b) => b.classList.toggle('on', b.dataset.mode === E.mode));
-  $('#eHint').textContent = HINTS[E.mode];
+  $('#eHint').textContent = E.mode === 'shares' && E.scanned && E.items.length ? `${HINTS.shares} Zahlt jemand einzelne Sachen vom Bon allein, tippe auf „Artikel“.` : HINTS[E.mode];
   el.innerHTML = E.people.map((id) => {
     const on = E.included.has(id);
     let control = '';
@@ -161,20 +166,21 @@ function drawPeople() {
 function drawItems() {
   const el = $('#eItems'); if (!el) return;
   $('#eItemBox').hidden = E.mode !== 'items';
+  $('#eItemInfo').textContent = E.scanned ? 'Der Betrag oben kommt vom Bon und bleibt, auch wenn du Artikel änderst.' : 'Der Betrag oben rechnet sich aus den Artikeln.';
   const payer = $('#ePaid').value;
   const people = [...E.included];
   el.innerHTML = E.items.map((it, i) => {
     const all = !it.who.length;
-    const chips = people.map((id) => {
-      const on = all || it.who.includes(id);
+    const chips = `<button type="button" class="pchip ${all ? 'on' : ''}" data-item-all="${i}" aria-pressed="${all}">Alle</button>${people.map((id) => {
+      const on = it.who.includes(id);
       return `<button type="button" class="pchip ${on ? 'on' : ''}" style="--c:${esc(memberColor(id))}" data-item-who="${i}" data-id="${esc(id)}" aria-pressed="${on}">${esc(memberName(id))}</button>`;
-    }).join('');
+    }).join('')}`;
     return `<div class="cell item ${it.on ? '' : 'out'}">
       <input type="checkbox" class="switch" data-item-on="${i}" ${it.on ? 'checked' : ''} aria-label="${esc(it.name || 'Artikel')} mit aufteilen">
       <input class="item-name" data-item-name="${i}" value="${esc(it.name)}" placeholder="Artikel" aria-label="Artikel">
       <input class="item-price" data-item-price="${i}" value="${it.price ? centsToInput(it.price) : ''}" inputmode="decimal" placeholder="0,00" aria-label="Preis">
       <button type="button" class="del-x" data-item-del="${i}" aria-label="Artikel entfernen">${icon('x')}</button>
-      ${it.on ? `<div class="who">${chips}${all ? '' : `<button type="button" class="pchip" data-item-all="${i}">alle</button>`}</div>`
+      ${it.on ? `<div class="who">${chips}</div>`
         : `<div class="who-note">zahlt ${esc(memberName(payer))} selbst</div>`}
     </div>`;
   }).join('') + `
@@ -189,16 +195,18 @@ function drawPhotos() {
     + `<label class="add">${icon('camera')}Foto<input type="file" accept="image/*" multiple id="photoIn" hidden></label>`;
 }
 
-/** Letzte ungleiche Aufteilung dieser Kategorie, z. B. „Mama 2, Papa 1“ – als Vorschlag, nie automatisch. */
+/** Eigene letzte ungleiche Aufteilung dieser Kategorie, z. B. „Mama 2, Papa 1“ – als Vorschlag, nie automatisch. */
 function lastSplit() {
   const cat = $('#eCat').value;
-  const e = expenses().filter((x) => x.cat === cat && x.id !== E.id && x.split?.mode === 'shares').sort(byNewest)
+  const e = expenses().filter((x) => x.cat === cat && x.createdBy === state.uid && x.split?.mode === 'shares').sort(byNewest)
     .find((x) => new Set(Object.values(x.split.parts)).size > 1 || Object.keys(x.split.parts).length < E.people.length);
   if (!e || !Object.keys(e.split.parts).every((id) => E.people.includes(id))) return null;
   const parts = e.split.parts;
   const same = Object.keys(parts).length === E.included.size && Object.entries(parts).every(([id, w]) => E.included.has(id) && (E.weights[id] ?? 1) === w);
-  return same ? null : { parts, label: Object.entries(parts).map(([id, w]) => `${memberName(id)} ${fmtNumber(w)}`).join(', ') };
+  return same ? null : { parts, label: Object.entries(parts).map(([id, w]) => `${memberName(id)} ${fmtNumber(w)}`).join(', ') + without(Object.keys(parts)) };
 }
+/** Fehlt jemand, muss man es am Knopf sehen. */
+function without(ids) { const gone = E.people.filter((id) => !ids.includes(id)).map(memberName); return gone.length ? ` (ohne ${gone.join(' und ')})` : ''; }
 function updateSuggestion() {
   const b = $('#eLast');
   const s = prefs.suggest && !E.existing && (E.mode === 'shares' || E.mode === 'items') ? lastSplit() : null;
@@ -235,7 +243,7 @@ function update() {
   msg.className = 'split-msg' + (r.error && total > 0 ? ' bad' : '');
   if (!(total > 0)) msg.textContent = E.mode === 'items' ? 'Füge unten Artikel hinzu. Der Betrag rechnet sich von selbst.' : 'Gib oben den Betrag ein.';
   else if (r.error) msg.textContent = r.error;
-  else if (E.mode === 'items') msg.textContent = r.diff ? `Differenz zur Artikelsumme (${eur(r.diff)}, z. B. Rabatt) wird anteilig verteilt.` : 'Artikel ergeben genau den Betrag.';
+  else if (E.mode === 'items') msg.textContent = r.diff ? `Die Artikel ergeben ${eur(sumItems(E.items))}. ${r.diff > 0 ? `Die übrigen ${eur(r.diff)} werden` : `Die ${eur(-r.diff)} zu viel, z. B. Rabatt, werden`} anteilig verteilt.${r.diff > 0 && E.scanned ? ' Fehlt ein Artikel, füge ihn hinzu.' : ''}` : 'Artikel ergeben genau den Betrag.';
   else if (E.mode === 'equal') msg.textContent = `${eur(Math.floor(total / E.included.size))} pro Person`;
   else msg.textContent = 'Passt – alles verteilt.';
 
@@ -250,8 +258,9 @@ function update() {
   }
   return r;
 }
-/** Bei Artikeln ist der Betrag immer ihre Summe. Nur ein frisch gescannter Bon behält seine gedruckte Summe, bis man etwas ändert. */
+/** Bei Artikeln von Hand ist der Betrag immer ihre Summe. Nach einem Scan gilt, was auf dem Bon steht oder eingetippt wurde, auch wenn man falsch gelesene Artikel ändert oder löscht. */
 function amountFromItems() {
+  if (E.scanned) return;
   const sum = sumItems(E.items);
   $('#eAmount').value = sum ? centsToInput(sum) : '';
   E.typed = false;
@@ -273,6 +282,7 @@ function onInput(e) {
   if (t.dataset.itemName != null) { E.items[Number(t.dataset.itemName)].name = t.value.slice(0, 80); return; }
   if (t.dataset.itemPrice != null) { const c = parseCents(t.value); E.items[Number(t.dataset.itemPrice)].price = Number.isNaN(c) ? 0 : c; amountFromItems(); update(); return; }
   if (t.id === 'eAmount') { E.typed = true; update(); }
+  if (t.id === 'eTitle') guessFromTitle();
 }
 function onChange(e) {
   const t = e.target;
@@ -280,7 +290,14 @@ function onChange(e) {
   else if (t.id === 'photoIn' && t.files.length) { addPhotos([...t.files]); t.value = ''; }
   else if (t.dataset.itemOn != null) { E.items[Number(t.dataset.itemOn)].on = t.checked; drawItems(); update(); }
   else if (t.id === 'ePaid') { drawItems(); update(); }
-  else if (t.id === 'eRepeat' || t.id === 'eDate' || t.id === 'eCat') update();
+  else if (t.id === 'eCat') { E.catChosen = true; update(); }
+  else if (t.id === 'eRepeat' || t.id === 'eDate') update();
+}
+/** Solange niemand selbst eine Kategorie gewählt hat, folgt sie dem Titel. */
+function guessFromTitle() {
+  if (E.catChosen) return;
+  const cat = guessCategory($('#eTitle').value, expenses()) || 'lebensmittel';
+  if ($('#eCat').value !== cat) { $('#eCat').value = cat; updateSuggestion(); }
 }
 function onClick(e) {
   const t = e.target.closest('button,[data-act]'); if (!t || !E) return;
@@ -312,9 +329,8 @@ function onClick(e) {
   else if (d.itemWho != null) {
     const item = E.items[Number(d.itemWho)];
     const people = [...E.included];
-    let who = item.who.length ? item.who.filter((id) => people.includes(id)) : [...people];
+    let who = item.who.filter((id) => people.includes(id)); // von „Alle“ aus wählt der erste Tipp nur diese Person
     who = who.includes(d.id) ? who.filter((id) => id !== d.id) : [...who, d.id];
-    if (!who.length) { toast('Mindestens eine Person – oder den Schalter links ausschalten.'); return; }
     item.who = people.every((id) => who.includes(id)) ? [] : who;
     drawItems(); update();
   } else if (d.photoDel != null) {
@@ -339,6 +355,8 @@ async function addPhotos(files) {
 
 async function scan(file) {
   const form = E;
+  if (form.scanned && !(await confirmBox('Anderen Bon einlesen?', 'Betrag, Datum und Artikel werden durch die vom neuen Bon ersetzt.', 'Einlesen'))) return;
+  if (E !== form) return;
   const info = $('#scanInfo');
   const set = (html) => { if (E === form && info) info.innerHTML = html; };
   set('<span class="spin" style="display:inline-block;vertical-align:-3px;width:.9rem;height:.9rem"></span> Bereite Texterkennung vor …');
@@ -346,20 +364,28 @@ async function scan(file) {
   if (E !== form) return;
   const upload = attach(form, image);
   try {
-    const r = await state.backend.scan(image, (p) => set(`<span class="spin" style="display:inline-block;vertical-align:-3px;width:.9rem;height:.9rem"></span> Lese den Bon … ${Math.round(p * 100)} %`));
+    const r = await state.backend.scan(image, (p, attempt) => set(`<span class="spin" style="display:inline-block;vertical-align:-3px;width:.9rem;height:.9rem"></span> ${attempt ? `Schwer zu lesen, Versuch ${attempt + 1}` : 'Lese den Bon'} … ${Math.round(p * 100)} %`));
     if (E !== form) return;
-    if (!r || r.fehler) { set('Kein Betrag erkannt. Bitte näher, gerade und hell fotografieren – oder von Hand eintragen.'); return; }
+    if (!r || r.fehler) { set('<b class="warn">Kein Betrag erkannt.</b> Bitte näher, gerade und hell fotografieren. Oder trag ihn von Hand ein, das Foto bleibt am Eintrag.'); return; }
     const total = Math.round(Number(r.summe) * 100);
-    if (r.haendler && !$('#eTitle').value) $('#eTitle').value = String(r.haendler).slice(0, 120);
-    if (total > 0) $('#eAmount').value = centsToInput(total);
+    const old = form.fromScan || {}; // vom vorigen Bon in diesem Eintrag
+    if (r.haendler && [undefined, '', old.title].includes($('#eTitle').value)) $('#eTitle').value = String(r.haendler).slice(0, 120);
+    const known = r.stand !== 'geschaetzt'; // sonst fehlt die Summe auf dem Foto, und die lesbaren Artikel sind zu wenig
+    $('#eAmount').value = known ? centsToInput(total) : '';
     if (/^\d{4}-\d\d-\d\d$/.test(r.datum || '') && r.datum <= today()) $('#eDate').value = r.datum;
-    if (CATEGORIES.some((c) => c.id === r.kategorie)) $('#eCat').value = r.kategorie;
+    if (CATEGORIES.some((c) => c.id === r.kategorie)) { $('#eCat').value = r.kategorie; E.catChosen = true; }
     const items = (r.positionen || []).map((p) => normItem({ name: p.name, price: Math.round(Number(p.preis) * 100) })).filter((p) => p.name && p.price);
-    if (items.length) { E.items = items; E.mode = 'items'; }
+    if (items.length || form.scanned) E.items = items; // geteilt wird nach Anteilen; wer einzelne Artikel zuordnen will, tippt auf „Artikel“
     E.typed = false;
-    if (r.hinweis) { const n = $('#eNotes'); n.value = (n.value ? n.value + '\n' : '') + r.hinweis; }
+    E.scanned = true;
+    const n = $('#eNotes');
+    n.value = [...n.value.split('\n').filter((line) => line && line !== old.note), r.hinweis].filter(Boolean).join('\n');
+    form.fromScan = { title: r.haendler ? $('#eTitle').value : old.title, note: r.hinweis };
     drawPeople(); drawItems(); update();
-    set(`Erkannt: ${esc(r.haendler || 'Beleg')}${total > 0 ? ' · ' + eur(total) : ''}${items.length ? ` · ${items.length} Artikel` : ''} – bitte kurz prüfen.`);
+    const found = [r.haendler || 'Beleg', known && eur(total), items.length && `${items.length} Artikel`].filter(Boolean).map(esc).join(' · ');
+    const check = known ? r.stand === 'unsicher' && 'Bitte den Betrag prüfen, er war schlecht zu lesen.' : `Die Summe ist nicht lesbar. Trag oben ein, was bezahlt wurde. Die lesbaren Artikel ergeben ${eur(total)}.`;
+    const date = !r.datum && 'Das Datum war nicht lesbar, bitte prüfen.';
+    set(`Erkannt: ${found}. ${check || date ? `<b class="warn">${[check, date].filter(Boolean).join(' ')}</b>` : 'Bitte kurz prüfen.'}`);
   } catch (err) {
     console.error(err);
     set('Der Bon konnte nicht gelesen werden. Bitte von Hand eintragen.');
@@ -371,16 +397,19 @@ async function scan(file) {
 /* ---------- Speichern ---------- */
 export async function saveEditor() {
   if (!E) return;
-  const title = $('#eTitle').value.trim();
+  const title = $('#eTitle').value.trim() || category($('#eCat').value).name;
   const total = parseCents($('#eAmount').value);
   const date = $('#eDate').value;
   if (!(total > 0) && E.mode === 'items') { $('#eItemBox').scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('Bitte Artikel mit Preis eintragen.'); return; }
   if (!(total > 0)) { $('#eAmount').focus(); toast('Bitte den Betrag eingeben.'); return; }
-  if (!title) { $('#eTitle').focus(); toast('Bitte eintragen, wofür das Geld war.'); return; }
   if (!/^\d{4}-\d\d-\d\d$/.test(date)) { toast('Bitte ein Datum wählen.'); return; }
   if (E.uploading) { toast('Fotos werden noch hochgeladen …'); return; }
   const r = compute(total);
   if (r.error) { $('#eMsg').scrollIntoView({ block: 'center', behavior: 'smooth' }); return; }
+
+  const twin = !E.id && expenses().find((x) => x.amount === total && x.date === date);
+  if (twin && !(await confirmBox('Steht das schon drin?', `„${twin.title}“ über ${eur(total)} vom selben Tag, bezahlt von ${memberName(twin.paidBy)}.`, 'Trotzdem sichern'))) return;
+  if (!E) return;
 
   const now = new Date().toISOString();
   const id = E.id || newId('expenses');
@@ -421,7 +450,7 @@ export function editorDraft() {
   return {
     id: E.id, title: $('#eTitle').value, amount: $('#eAmount').value, date: $('#eDate').value,
     cat: $('#eCat').value, group: $('#eGroup')?.value, paidBy: $('#ePaid').value, repeat: $('#eRepeat')?.value, until: $('#eUntil')?.value,
-    mode: E.mode, weights: E.weights, exact: E.exact, included: [...E.included],
+    mode: E.mode, weights: E.weights, exact: E.exact, included: [...E.included], scanned: E.scanned,
     items: E.items, photos: E.photos, notes: $('#eNotes').value,
   };
 }

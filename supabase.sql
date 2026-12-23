@@ -550,6 +550,58 @@ end $$;
 revoke all on function public.call_cleanup() from public, anon, authenticated;
 revoke all on function public.schedule_cleanup(text) from public, anon, authenticated;
 
+-- Abrechnungstag der Gruppe (settings.settleDay: 1 bis 28, 31 = Monatsende): Wer hat heute noch etwas offen?
+-- Rechnet wie js/settle.js: Zahlungen aus einer Abrechnung zählen zu ihrem Zeitraum (settles), nicht zum Tag der Zahlung.
+create or replace function public.due_settlements(p_day date default (now() at time zone 'Europe/Berlin')::date)
+returns table(user_id uuid, group_name text, until date, open_cents bigint) language sql stable security definer set search_path = public as $$
+  with due as (
+    select h.id, h.name, case when h.settings->>'settleDay' = '31' then p_day else date_trunc('month', p_day)::date - 1 end as until
+    from public.households h
+    where h.delete_after is null and h.settings->>'settleDay' in (extract(day from p_day)::int::text,
+      case when extract(day from p_day + 1) = 1 then '31' end) -- 31 gilt am letzten Tag jedes Monats
+  ), entries as (
+    select due.id, d.col, d.data from due join public.docs d on d.household_id = due.id and d.col in ('expenses', 'payments')
+    where coalesce(d.data->>'settles', d.data->>'date') <= due.until::text
+  ), moves(id, person, cents) as (
+    select id, data->>'paidBy', (data->>'amount')::numeric from entries where col = 'expenses'
+    union all select e.id, s.key, -(s.value #>> '{}')::numeric from entries e cross join lateral jsonb_each(coalesce(e.data->'shares', '{}')) s where e.col = 'expenses'
+    union all select id, data->>'from', (data->>'amount')::numeric from entries where col = 'payments'
+    union all select id, data->>'to', -(data->>'amount')::numeric from entries where col = 'payments'
+  ), later(id, person, cents) as ( -- schon ohne Abrechnung nachgezahlt: tilgt zuerst alte Schulden
+    select due.id, p.person, sum(p.cents) from due join public.docs d on d.household_id = due.id and d.col = 'payments'
+      cross join lateral (values (d.data->>'from', (d.data->>'amount')::numeric), (d.data->>'to', -(d.data->>'amount')::numeric)) p(person, cents)
+    where d.data->>'settles' is null and d.data->>'kind' is distinct from 'income' and d.data->>'date' > due.until::text group by 1, 2
+  ), open_now(id, person, cents) as (
+    select m.id, m.person, case when m.cents < 0 then least(0, m.cents + greatest(coalesce(l.cents, 0), 0)) else greatest(0, m.cents + least(coalesce(l.cents, 0), 0)) end
+    from (select id, person, sum(cents) as cents from moves group by 1, 2) m left join later l using (id, person)
+  )
+  select ms.user_id, due.name, due.until, v.cents::bigint
+  from due join open_now v on v.id = due.id and v.cents <> 0
+    join public.docs m on m.household_id = due.id and m.col = 'members' and m.id = v.person
+    join public.memberships ms on ms.household_id = due.id and ms.user_id::text = m.data->>'userId';
+$$;
+-- Abends erinnern, aber nur, wenn etwas offen ist. Verschickt wird mit der Funktion notify. Einmal einrichten:
+--   select public.schedule_reminders('https://DEIN-PROJEKT.supabase.co');
+create or replace function public.call_reminders()
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not exists (select 1 from public.due_settlements()) then return; end if;
+  perform net.http_post(url := value->>'url', body := '{}'::jsonb, timeout_milliseconds := 60000,
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-reminder-key', value->>'key')) from public.app_secrets where name = 'reminders';
+end $$;
+create or replace function public.schedule_reminders(p_url text)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.app_secrets(name, value) values ('reminders',
+      jsonb_build_object('url', rtrim(p_url, '/') || '/functions/v1/notify', 'key', replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '')))
+    on conflict (name) do update set value = excluded.value;
+  perform cron.schedule('familienkasse-abrechnung', '7 16 * * *', 'select public.call_reminders()');
+end $$;
+revoke all on function public.due_settlements(date) from public, anon, authenticated;
+revoke all on function public.call_reminders() from public, anon, authenticated;
+revoke all on function public.schedule_reminders(text) from public, anon, authenticated;
+grant execute on function public.due_settlements(date) to service_role;
+
 -- Jeden Sonntag früh
 do $$ begin
   create extension if not exists pg_net with schema extensions;

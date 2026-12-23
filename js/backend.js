@@ -8,7 +8,8 @@
  */
 import { store as local, uid as newUid } from './util.js';
 import { createStore, isOffline, withTimeout } from './store.js';
-import { parseReceipt } from './receipt.js';
+import { bestReading, parseReceipt } from './receipt.js';
+import { clean, contrast, readable } from './scanimage.js';
 import {
   run, friendly, hideGate, loginFlow, newPasswordFlow, nameFlow, inviteFlow, claimFlow, installFlow, retryScreen, noticeScreen, setupScreen, inviteLink, readInvite, resetLink, readReset,
 } from './gate.js';
@@ -138,23 +139,30 @@ function getWorker() {
   })().catch((e) => { worker = null; throw e; });
   return worker;
 }
-async function highContrast(blob) {
-  // Graustufen + mehr Kontrast hilft bei blassen Thermobons
-  try {
-    const bmp = await createImageBitmap(blob);
-    const c = document.createElement('canvas');
-    c.width = bmp.width; c.height = bmp.height;
-    const ctx = c.getContext('2d');
-    ctx.filter = 'grayscale(1) contrast(1.6) brightness(1.05)';
-    ctx.drawImage(bmp, 0, 0);
-    return await new Promise((r) => c.toBlob((b) => r(b || blob), 'image/png'));
-  } catch { return blob; }
-}
-/** Liest einen Kassenbon direkt auf dem Gerät. */
+/**
+ * Liest einen Kassenbon direkt auf dem Gerät. Ein guter Bon braucht einen Versuch. Ist die Summe nicht sicher,
+ * folgen ein gereinigtes Bild und, wenn gar nichts zu lesen ist, gedrehte Bilder.
+ * @param {(part: number, attempt: number) => void} progress
+ */
 export async function scan(blob, progress) {
   const w = await getWorker();
-  onProgress = progress;
-  try { const { data } = await w.recognize(await highContrast(blob)); return parseReceipt(data.text || ''); } finally { onProgress = null; }
+  const readings = [];
+  const read = async (prepare, turn) => {
+    const attempt = readings.length;
+    onProgress = (p) => progress?.(p, attempt);
+    const { data } = await w.recognize(await readable(blob, prepare, turn));
+    const r = parseReceipt(data.text || '');
+    // Aus Buchstabensalat zusammengezählte Beträge sind schlimmer als keine
+    readings.push(r.stand === 'geschaetzt' && data.confidence < 50 ? { fehler: 'kein Betrag' } : r);
+    return readings.at(-1);
+  };
+  try {
+    for (const [prepare, turn] of [[contrast, 0], [clean, 0], [clean, 1], [clean, 3], [clean, 2]]) {
+      if (turn && readings.some((r) => !r.fehler)) break;
+      if ((await read(prepare, turn)).stand === 'sicher') break;
+    }
+    return bestReading(readings);
+  } finally { onProgress = null; }
 }
 
 async function call(name, body) {

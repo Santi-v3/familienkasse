@@ -1,14 +1,20 @@
 /* Monatsabrechnung: erklärt, wie der Stand einer Person zustande kommt. */
-import { esc, eur, icon, today, monthLabel, monthName } from './util.js';
+import { esc, eur, icon, today, dayMonth, monthLabel, monthName } from './util.js';
 import { member, memberName, me, expenses, payments, isIncome, byNewest } from './state.js';
-import { statement, effectOn } from './money.js';
+import { countsOn, statement, effectOn } from './money.js';
 import { addMonths, monthOf } from './series.js';
 import { openSheet } from './ui.js';
 import { entryRow, signed } from './views.js';
 
 let shown = null; // { person, ym }
 
-export function openStatement(person, ym = monthOf(today())) {
+/** Der laufende Monat, oder der letzte, in dem für die Person etwas war: Ein leerer Monat erklärt nichts. */
+function latestMonth(person) {
+  const now = monthOf(today());
+  const months = everything().filter((x) => effectOn(x, person)).map((x) => monthOf(countsOn(x))).filter((m) => m <= now).sort();
+  return months[months.length - 1] || now;
+}
+export function openStatement(person, ym = latestMonth(person)) {
   shown = { person, ym };
   openSheet({ id: 'statement', title: `Abrechnung ${memberName(person)}`, left: 'Schließen', body });
 }
@@ -24,7 +30,7 @@ function moveLine(p, person) {
     const mine = p.from === person;
     return line(esc(p.title || 'Geldeingang'), effect, mine ? `liegt bei ${esc(memberName(p.to))}` : `gehört ${esc(memberName(p.from))}`);
   }
-  return line(p.from === person ? `An ${esc(memberName(p.to))} gegeben` : `Von ${esc(memberName(p.from))} bekommen`, effect, p.note ? esc(p.note) : '');
+  return line(p.from === person ? `An ${esc(memberName(p.to))} gegeben` : `Von ${esc(memberName(p.from))} bekommen`, effect, [p.note && esc(p.note), p.settles && p.date > p.settles && `gezahlt am ${dayMonth(p.date)}`].filter(Boolean).join(' · '));
 }
 
 function body() {
@@ -32,8 +38,8 @@ function body() {
   if (!member(person)) return null;
   const s = statement(expenses(), payments(), person, ym);
   const isMe = me()?.id === person;
-  const now = ym === monthOf(today()) && !everything().some((x) => monthOf(x.date) > ym); // kommt später noch etwas, ist es nicht der Stand von jetzt
-  const months = [monthOf(today()), ...everything().map((x) => monthOf(x.date))].sort();
+  const now = ym <= monthOf(today()) && !everything().some((x) => monthOf(countsOn(x)) > ym); // kommt später noch etwas, ist es nicht der Stand von jetzt
+  const months = [monthOf(today()), ...everything().map((x) => monthOf(countsOn(x)))].sort();
   const entries = [...s.expenses.map((x) => ({ ...x, type: 'expense' })), ...s.moves.map((x) => ({ ...x, type: 'payment' }))].sort(byNewest);
   const verdict = s.closing > 0 ? (isMe ? 'bekommst du' : 'bekommt') : s.closing < 0 ? (isMe ? 'schuldest du' : 'schuldet') : 'ausgeglichen';
   return `

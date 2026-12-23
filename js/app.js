@@ -1,7 +1,7 @@
 /* Einstiegspunkt: Navigation, Aktionen, Start. */
 import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, uid as newUid, store, MEMBER_COLORS } from './util.js';
-import { state, setPref, onChange, changed, member, memberName, me, hasAccount, isOwner, allEntries, currentBalances, isIncome, groupName } from './state.js';
-import { addMonths } from './series.js';
+import { state, setPref, onChange, changed, member, memberName, me, usualShare, hasAccount, isOwner, allEntries, currentBalances, currentTransfers, isIncome, groupName } from './state.js';
+import { addMonths, monthOf } from './series.js';
 import { deletedGroups, overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard, myBalance } from './views.js';
 import { reset, slideBack, slideOut, swipe } from './swipe.js';
 import { statsView, statsMonth, statsDrawn, statsPeople, toggleStatsPerson } from './stats.js';
@@ -15,7 +15,8 @@ import {
 } from './settings.js';
 import { canPush, send, disablePush, syncPushPrefs } from './push.js';
 import { openSheet, closeSheet, sheetOpen, refreshSheet, toast, share, promptBox, confirmBox, actionSheet, showPhoto } from './ui.js';
-import { save, patch, remove, errorText } from './data.js';
+import { save, patch, remove, saveSettings, errorText } from './data.js';
+import { openSettlement, setSettlement, togglePayment, settleNow, shareSettlement, showSettledEntries, setSettleDay } from './settlement.js';
 import { openAdmin, refreshAdmin, sendResetLink } from './admin.js';
 import { openSupport, sendReport, reportCrash } from './support.js';
 import { installGuide } from './install.js';
@@ -74,20 +75,6 @@ function route() {
 addEventListener('hashchange', route);
 addEventListener('scroll', () => $('#nav').classList.toggle('compact', scrollY > 24), { passive: true });
 
-/* ---------- Neuer Eintrag ---------- */
-function chooseEntry() {
-  const option = (act, color, name, title, text) => `<button class="cell choice" data-act="${act}"><span class="icon" style="background:${color}">${icon(name)}</span>
-    <span class="cell-main"><span class="cell-title">${title}</span><span class="cell-sub">${text}</span></span>${chevron()}</button>`;
-  openSheet({
-    id: 'choose', title: 'Neuer Eintrag', left: 'Abbrechen',
-    body: `<div class="section"><div class="list">
-      ${option('new-expense', '#ff9500', 'cart', 'Ausgabe', 'Etwas wurde gekauft oder bezahlt')}
-      ${option('new-transfer', 'var(--tint)', 'arrows', 'Geldübergabe', 'Jemand gibt jemandem Geld zurück, bar oder überwiesen')}
-      ${option('new-income', '#34c759', 'inbox', 'Geldeingang für jemanden', 'z. B. Kindergeld: kommt bei Mama an, gehört aber dir')}
-    </div></div>`,
-  });
-}
-
 /* ---------- Abmelden ---------- */
 /** Wartet noch etwas auf Internet, erst nachreichen. Geht das nicht, nachfragen. */
 async function allSaved(consequence, label) {
@@ -109,9 +96,11 @@ async function settle(el) {
   const amount = Number(el.dataset.amount);
   const choice = await actionSheet(`${memberName(from)} zahlt an ${memberName(to)}`, [
     { label: 'Zahlung eintragen', value: 'pay' },
+    { label: 'Wie kommt das zustande?', value: 'why' },
     { label: me()?.id === from ? 'Nachricht schicken' : `${memberName(from)} erinnern`, value: 'remind' },
   ], eur(amount));
-  if (choice === 'pay') openTransfer({ from, to, amount });
+  if (choice === 'pay') openTransfer({ from, to, amount: currentTransfers().find((t) => t.from === from && t.to === to)?.amount || amount }); // inzwischen kann jemand etwas eingetragen haben
+  else if (choice === 'why') openStatement(me()?.id === to ? to : from);
   else if (choice === 'remind') {
     const target = member(from)?.userId;
     const pushed = target && target !== state.uid
@@ -122,13 +111,21 @@ async function settle(el) {
   }
 }
 
+/** Beim Umschalten zwischen Ausgabe, Geldübergabe und Geldeingang bleibt der getippte Betrag stehen. */
+function keepAmount(open) {
+  const typed = $('#eAmount, #pAmount')?.value;
+  open();
+  const field = $('#eAmount, #pAmount');
+  if (typed && field && !field.value) { field.value = typed; field.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+
 /* ---------- Aktionen (data-act="…") ---------- */
 const backToStatement = () => (sheetOpen('statement') ? reopenStatement : undefined);
 const actions = {
-  'new-entry': chooseEntry,
-  'new-expense': () => openEditor(),
-  'new-transfer': () => openTransfer({ kind: 'transfer' }),
-  'new-income': () => openTransfer({ kind: 'income' }),
+  'new-entry': () => openEditor(),
+  'new-expense': () => keepAmount(() => openEditor()),
+  'new-transfer': () => keepAmount(() => openTransfer({ kind: 'transfer' })),
+  'new-income': () => keepAmount(() => openTransfer({ kind: 'income' })),
   'quick-scan': () => $('#quickScan').click(),
   'open-expense': (el) => openExpense(el.dataset.id, backToStatement()),
   'edit-expense': editOpenExpense,
@@ -137,21 +134,27 @@ const actions = {
   'transfer-save': saveTransfer,
   'delete-entry': (el) => deleteEntry(el.dataset.col, el.dataset.id),
   settle,
+  'settle-period': (el) => openSettlement(el.dataset.id),
+  'settle-mode': (el) => setSettlement({ mode: el.dataset.id }),
+  'settle-pick': (el) => togglePayment(el.dataset.id),
+  'settle-now': settleNow,
+  'settle-share': shareSettlement,
+  'settle-entries': showSettledEntries,
   statement: (el) => openStatement(el.dataset.id),
   'statement-step': (el) => stepStatement(Number(el.dataset.id)),
   zoom: (el) => showPhoto(el.src),
 
   einstein: talkToEinstein,
-  'clear-filter': () => { Object.assign(state.filter, { cat: '', people: [], group: '', month: '' }); changed(); },
-  'stats-period': (el) => { state.stats.period = el.dataset.id; changed(); },
+  'clear-filter': () => { Object.assign(state.filter, { cat: '', people: [], group: '', month: '', range: false, from: '', to: '' }); changed(); },
+  'stats-period': (el) => { state.stats.period = el.dataset.id; if (el.dataset.id === 'range') startRange(state.stats); changed(); },
   'stats-person': (el) => { toggleStatsPerson(el.dataset.id); changed(); },
   'stats-by': (el) => { state.stats.by = el.dataset.id; changed(); },
   'stats-step': (el) => { state.stats.at = addMonths(statsMonth(), Number(el.dataset.id)); changed(); },
   'stats-month': (el) => { Object.assign(state.stats, { period: 'month', at: el.dataset.id }); changed(); },
   'stats-year': (el) => { Object.assign(state.stats, { period: 'year', at: `${el.dataset.id}-${statsMonth().slice(5)}` }); changed(); },
   'stats-category': (el) => {
-    const { period, group } = state.stats;
-    state.filter = { q: '', cat: el.dataset.id, people: statsPeople(), group, month: period === 'month' ? statsMonth() : '' };
+    const { period, group, from, to } = state.stats;
+    state.filter = { q: '', cat: el.dataset.id, people: statsPeople(), group, month: period === 'month' ? statsMonth() : '', range: period === 'range', from, to };
     $('#v-eintraege').dataset.built = '';
     location.hash = 'eintraege';
   },
@@ -172,6 +175,7 @@ const actions = {
   password: changePassword,
   'delete-account': deleteAccount,
   member: (el) => memberMenu(el.dataset.id),
+  'usual-share': (el) => changeUsualShare(el.dataset.id, Number(el.dataset.step)),
   'add-member': addPerson,
   'switch-group': switchGroup,
   'open-group': async (el) => { if (el.dataset.id === state.household.id) closeSheet(); else if (await allSaved('Das wird nachgereicht, sobald du diese Gruppe mit Internet wieder öffnest.', 'Wechseln')) state.backend.group.open(el.dataset.id); },
@@ -204,14 +208,29 @@ document.addEventListener('input', (ev) => {
   if (ev.target.id === 'q') { state.filter.q = ev.target.value; drawEntryList(); }
 });
 const SELECTS = {
-  fCat: ['filter', 'cat'], fMonth: ['filter', 'month'], fGroup: ['filter', 'group'],
+  fCat: ['filter', 'cat'], fGroup: ['filter', 'group'],
   sGroup: ['stats', 'group'],
 };
+/** Von–bis: beim ersten Mal der laufende Monat bis heute. */
+const startRange = (o) => { if (!o.from && !o.to) Object.assign(o, { from: `${monthOf(today())}-01`, to: today() }); };
+const RANGES = {
+  xFrom: (v) => { state.filter.from = v; }, xTo: (v) => { state.filter.to = v; },
+  sFrom: (v) => { state.stats.from = v; }, sTo: (v) => { state.stats.to = v; },
+  bFrom: (v) => setSettlement({ from: v }), bTo: (v) => setSettlement({ to: v }),
+};
+/** Erst neu zeichnen, wenn das Datum fertig gewählt ist: Sonst schließt sich das Auswahlrad nach jedem Dreh. */
+function pickDate(t) {
+  const set = () => { RANGES[t.id](t.value); changed(); };
+  if (document.activeElement === t) t.onblur = set; else set();
+}
 document.addEventListener('change', (ev) => {
   const t = ev.target;
+  if (RANGES[t.id]) { pickDate(t); return; }
   if (t.dataset.setting) changeSetting(t);
   else if (t.dataset.until) setUntil(t.dataset.col, t.dataset.until, t.value);
   else if (t.id === 'profilePhoto' && t.files[0]) { const f = t.files[0]; t.value = ''; setProfilePhoto(f); }
+  else if (t.dataset.settleDay != null) setSettleDay(Number(t.value));
+  else if (t.id === 'fMonth') { const range = t.value === 'range'; Object.assign(state.filter, { range, month: range ? '' : t.value }); if (range) startRange(state.filter); changed(); }
   else if (t.id === 'fPerson') { state.filter.people = t.value ? [t.value] : []; changed(); }
   else if (SELECTS[t.id]) { const [part, key] = SELECTS[t.id]; state[part][key] = t.value; changed(); }
   else if (t.id === 'quickScan' && t.files[0]) { const f = t.files[0]; t.value = ''; openEditor(null, { scanFile: f }); }
@@ -234,6 +253,19 @@ async function addPerson() {
   if (!name) return;
   const order = state.members.length;
   await save('members', `m-${newUid()}`, { name: name.slice(0, 40), color: MEMBER_COLORS[order % MEMBER_COLORS.length], order, archived: false, createdAt: new Date().toISOString() });
+}
+/** Übliche Anteile gelten für die ganze Gruppe. Sofort sichtbar, gesichert wird, sobald man kurz nicht mehr tippt. */
+let shareTimer = 0;
+function changeUsualShare(id, step) {
+  const weights = { ...state.household.settings?.weights, [id]: Math.max(1, Math.min(9, usualShare(id) + step)) };
+  state.household = { ...state.household, settings: { ...state.household.settings, weights } };
+  changed();
+  clearTimeout(shareTimer);
+  shareTimer = setTimeout(async () => {
+    if (await saveSettings({ weights })) { toast('Gilt ab jetzt für neue Ausgaben, bei allen'); return; }
+    const h = await state.backend.readHousehold().catch(() => null);
+    if (h) { state.household = h; changed(); }
+  }, 900);
 }
 async function memberMenu(id) {
   const m = member(id); if (!m) return;
@@ -345,7 +377,8 @@ async function addOccasion() {
 }
 async function occasionMenu(id) {
   const g = state.groups.find((x) => x.id === id); if (!g) return;
-  const choice = await actionSheet(g.name, [{ label: 'Umbenennen', value: 'rename' }, { label: 'Anlass löschen', value: 'delete', danger: true }]);
+  const choice = await actionSheet(g.name, [{ label: 'Kosten ansehen', value: 'costs' }, { label: 'Umbenennen', value: 'rename' }, { label: 'Anlass löschen', value: 'delete', danger: true }]);
+  if (choice === 'costs') { Object.assign(state.stats, { group: id, period: 'all', people: [] }); closeSheet(); location.hash = 'statistik'; changed(); }
   if (choice === 'rename') { const n = await promptBox('Anlass umbenennen', g.name); if (n) await patch('groups', id, { name: n.slice(0, 40) }); }
   if (choice === 'delete') {
     const n = state.expenses.filter((e) => e.group === id).length;
@@ -411,9 +444,9 @@ function restoreDraft() {
 const noteKey = () => `fk-gesehen-${state.household?.id || ''}`;
 const complete = () => Boolean(state.backend) && state.loaded.size === 4;
 function keepNote() { if (complete() && state.household && greeted()) store.set(noteKey(), JSON.stringify(remember(allEntries(), new Date(), myBalance() ?? undefined))); }
-addEventListener('pagehide', keepNote);
+addEventListener('pagehide', () => { if (document.visibilityState === 'visible') keepNote(); }); // im Hintergrund Angekommenes hat noch niemand gesehen
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepNote(); });
-greet((final) => (complete() && (final || state.backend.store.isFresh()) ? welcomeCard(JSON.parse(store.get(noteKey()) || 'null')) : null));
+greet((final) => { const sure = complete() && state.backend.store.isFresh(); return sure || (final && complete()) ? welcomeCard(JSON.parse(store.get(noteKey()) || 'null'), sure) : null; });
 window.fkAlive = true; // alle Module geladen, siehe Rettungsschirm in index.html
 async function start() {
   applyTheme();

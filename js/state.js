@@ -1,6 +1,7 @@
 /* Zentraler Zustand der App und abgeleitete Werte. */
 import { MEMBER_COLORS, store } from './util.js';
-import { balances, settleUp, directDebts } from './money.js';
+import { balances } from './money.js';
+import { openIn } from './settle.js';
 import { peopleIn } from './series.js';
 
 export const state = {
@@ -16,8 +17,8 @@ export const state = {
   isAdmin: false,         // blendet nur das Dashboard ein; die Zahlen schützt die Datenbank
   household: null,        // die geöffnete Gruppe
   view: 'uebersicht',
-  filter: { q: '', cat: '', people: [], group: '', month: '' },
-  stats: { period: 'month', at: '', people: [], group: '' }, // people leer: alle
+  filter: { q: '', cat: '', people: [], group: '', month: '', range: false, from: '', to: '' }, // range: von–bis statt Monat
+  stats: { period: 'month', at: '', people: [], group: '', from: '', to: '' }, // people leer: alle
 };
 
 /* ---------- Einstellungen dieses Geräts ---------- */
@@ -63,6 +64,8 @@ const isValid = (x) => !x.hidden && x.amount > 0 && /^\d{4}-\d\d-\d\d$/.test(x.d
 export const expenses = () => state.expenses.filter(isValid);
 export const payments = () => state.payments.filter(isValid);
 export const isIncome = (p) => p.kind === 'income';
+/** Übliche Anteile einer Person (Tab Gruppe), z. B. 2 für Mama, die für ein Kind mitzahlt. Gilt für neue Ausgaben. */
+export const usualShare = (id) => { const n = state.household?.settings?.weights?.[id]; return Number.isInteger(n) && n > 0 && n < 10 ? n : 1; };
 export const byNewest = (a, b) => b.date.localeCompare(a.date) || String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
 /** Ausgaben und Geldbewegungen zusammen, neueste zuerst; `type` ist 'expense' oder 'payment'. */
 export const allEntries = () => [
@@ -74,4 +77,4 @@ export const allEntries = () => [
    gefiltert, blieben nach einem Ausgleich scheinbar Schulden stehen. */
 export const currentBalances = () => balances(expenses(), payments(), activeMembers().map((m) => m.id));
 /** Offene Zahlungen: direkt von Person zu Person, oder zusammengefasst (Einstellung der Gruppe). */
-export const currentTransfers = () => (state.household?.settings?.simplify ? settleUp(currentBalances()) : directDebts(expenses(), payments()));
+export const currentTransfers = () => openIn(expenses(), payments(), { simplify: Boolean(state.household?.settings?.simplify) }).transfers;

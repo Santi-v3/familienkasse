@@ -40,6 +40,16 @@ export function dateLabel(iso) {
   const [yy, mm, dd] = iso.split('-');
   return `${Number(dd)}. ${MONTHS_SHORT[Number(mm) - 1]}${yy !== t.slice(0, 4) ? ' ' + yy : ''}`;
 }
+const year = (iso) => (iso.slice(0, 4) === today().slice(0, 4) ? '' : ` ${iso.slice(0, 4)}`);
+/** „30. November“, in anderen Jahren mit Jahreszahl. */
+export const dayMonth = (iso) => `${Number(iso.slice(8, 10))}. ${monthName(iso)}${year(iso)}`;
+const shortDay = (iso) => `${Number(iso.slice(8, 10))}. ${MONTHS_SHORT[Number(iso.slice(5, 7)) - 1]}${year(iso)}`;
+/** Ganze Monate mit Namen, sonst „3. Okt – 10. Nov“. `from` leer: alles bis `to`. */
+export function periodName(from, to) {
+  const wholeMonth = new Date(Number(to.slice(0, 4)), Number(to.slice(5, 7)), 0).getDate() === Number(to.slice(8, 10));
+  if (wholeMonth && (!from || from === `${to.slice(0, 7)}-01`)) return monthLabel(to);
+  return from ? `${shortDay(from)} – ${shortDay(to)}` : `bis ${shortDay(to)}`;
+}
 export const longDate = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
 
 /* ---------- Sonstiges ---------- */

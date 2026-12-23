@@ -9,6 +9,7 @@ import { save, newId } from './data.js';
 import { saveInSeries, seriesSection, untilOptions } from './recurring.js';
 import { notifyEntry } from './push.js';
 import { cheer } from './cheer.js';
+import { entryKinds } from './views.js';
 
 let current = null; // { id, kind }
 
@@ -28,7 +29,7 @@ export function openTransfer(p = {}) {
     id: 'edit-transfer',
     title: income ? 'Geldeingang' : 'Geldübergabe',
     left: 'Abbrechen', right: 'Sichern', rightAct: 'transfer-save',
-    body: `
+    body: `${existing || p.amount ? '' : entryKinds(income ? 'income' : 'transfer')}
       <div class="amount-box"><input id="pAmount" inputmode="decimal" placeholder="0,00" value="${p.amount ? centsToInput(p.amount) : ''}" aria-label="Betrag in Euro" autocomplete="off"><div class="muted">Euro</div></div>
       ${income ? `<div class="section"><div class="list"><label class="cell"><input class="title-input" id="pTitle" placeholder="Was? z. B. Kindergeld" value="${esc(p.title || '')}" autocomplete="off" aria-label="Was"></label></div></div>` : ''}
       <div class="section"><div class="list">
@@ -84,6 +85,7 @@ export async function saveTransfer() {
     createdAt: old?.createdAt || now, createdBy: old?.createdBy || state.uid || '', updatedAt: now, updatedBy: state.uid || '',
   };
   if (title) doc.title = title.slice(0, 120);
+  if (old?.settles) { doc.settles = old.settles; if (old.settlesFrom) doc.settlesFrom = old.settlesFrom; } // gehört weiter zu dieser Abrechnung
   if ($('#pRepeat')?.value) { doc.repeat = 'monthly'; if ($('#pUntil').value) doc.until = $('#pUntil').value; }
 
   $('#sheetRight').disabled = true;

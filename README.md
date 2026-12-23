@@ -23,6 +23,8 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 - **Daueraufträge** mit festem Tag und optionalem Ende. Eine Erhöhung gilt „ab diesem Monat“, frühere Monate bleiben unverändert.
 - **Statistik:** animierter Ring nach Kategorie oder Person und der Verlauf in denselben Farben, für Monat, Jahr oder gesamt. Personen lassen sich an- und abwählen, z. B. nur Mama und Papa zusammen
 - **Einstein**, der Hauskater und das Maskottchen: miaut beim Öffnen (echte Aufnahme), zeigt, was sich seit dem letzten Besuch geändert hat, klatscht zum Öffnen auf den Finger, der den Knopf hält, jubelt, wenn alle Schulden beglichen sind, und erklärt Stand und Statistik in einfachen Sätzen. Tippt man ihn an, redet er weiter, meist über Würstchen. Die Sätze entstehen nach festen Regeln auf dem Gerät, ohne KI-Dienst. In den Einstellungen abschaltbar.
+- **Begleichen:** den letzten Monat, alles bis heute oder einen freien Zeitraum abrechnen und alle Zahlungen mit einem Tipp eintragen. Wer den Oktober erst im November bezahlt, startet trotzdem bei null in den November. Auf Wunsch erinnert die App an einem festen Tag im Monat.
+- **Übliche Anteile:** Wer z. B. für ein Kind mitzahlt, bekommt in jeder neuen Ausgabe von selbst zwei Anteile.
 - **Mitteilungen** aufs Handy, wenn einen ein neuer Eintrag betrifft, und Erinnerungen an offene Beträge
 - **Gruppen mit Einladungslink:** Link antippen, Konto erstellen, dabei. Jedes Konto ist fest mit genau einer Person der Gruppe verbunden. Man kann in mehreren Gruppen sein, z. B. Familie und WG.
 - **Profil** mit Name, Foto und Farbe. Es gehört zum Konto, gilt in allen Gruppen und bleibt, auch wenn man eine Gruppe verlässt oder löscht. Ohne Gruppe bleibt man angemeldet und in der App.
@@ -57,6 +59,7 @@ js/
   editor.js     Ausgabe, Aufteilung, Bon-Scan     detail.js     Detailansicht
   transfer.js   Geldübergabe, Geldeingang         statement.js  Monatsabrechnung
   recurring.js  Daueraufträge in der Oberfläche   push.js       Mitteilungen
+  settlement.js Monat oder Zeitraum begleichen, Abrechnungstag
   ui.js         iOS-Bausteine: Sheet, Alert, Action Sheet, Toast
   greeting.js   Begrüßung: Miauen, Neuigkeiten    story.js      was neu ist, seit man weg war
   talk.js       Einstein antippen: er redet      swipe.js      Wischgesten (schließen, zurück)
@@ -64,9 +67,12 @@ js/
   gate.js       Anmelden, Einladung annehmen
   backend.js    Supabase: Start, Gruppen, Daten, Fotos
   money.js      Rechenlogik          \
+  settle.js     Zeitraum begleichen   |
   series.js     Daueraufträge         |
   receipt.js    Bon-Parser            | pur und
-  einstein.js   Sätze von Einstein    | getestet
+  scanimage.js  Bon-Foto aufbereiten  | getestet
+  guess.js      Kategorie erraten     |
+  einstein.js   Sätze von Einstein    |
   limits.js     Auslastung, Grenzen   |
   store.js      Cache, Warteschlange /
   ring.js       Ring: oben rechnen (getestet), unten zeichnen und animieren
@@ -83,6 +89,8 @@ tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291; app/ startet d
 
 - **Beträge in Cent:** Alle Beträge sind ganze Cent, so entstehen keine Rundungsfehler durch Kommazahlen. Aufgeteilt wird nach dem Verfahren des größten Rests (Hare-Niemeyer). Dadurch ergeben die Anteile immer exakt den Gesamtbetrag.
 - **Artikel-Aufteilung:** Gerundet wird erst am Ende. Die Differenz zwischen Artikelsumme und Bon-Betrag, etwa durch Rabatt oder Pfand, wird anteilig verteilt.
+- **Abrechnung nach Zeitraum:** Eine Zahlung aus einer Abrechnung merkt sich, wofür sie ist, und zählt zu diesem Zeitraum. Spätere Zahlungen ohne Abrechnung tilgen zuerst alte Schulden. Die Kennung ist auf jedem Gerät dieselbe: Tippen zwei gleichzeitig, entsteht nichts doppelt.
+- **Schlecht lesbare Bons:** Das Foto wird aufbereitet und, wenn nötig, gedreht mehrfach gelesen. Ist die Summe nicht sicher lesbar, bleibt der Betrag leer, statt falsch dazustehen.
 - **Daueraufträge ohne Server-Job:** Jede Wiederholung hat eine feste ID (`<Vorlage>~<JJJJ-MM>`) und wird nur angelegt, wenn es sie noch nicht gibt. Zwei Geräte gleichzeitig erzeugen deshalb keine Duplikate.
 - **Nichts geht verloren:** Änderungen erscheinen sofort. Ohne Internet warten sie in einer Warteschlange, die einen Neustart übersteht. Lehnt der Server etwas ab, wird es zurückgenommen und gemeldet, nicht endlos wiederholt.
 - **Keine Anmelde-Schleife:** Ein Funkloch meldet niemanden ab, jede Anfrage hat ein Zeitlimit, und die App lädt nie zweimal kurz hintereinander von selbst neu.
@@ -96,7 +104,7 @@ tests/          Tests, auch gegen das Prüfbeispiel aus RFC 8291; app/ startet d
    - Unter *Authentication → Sign In / Providers → Email* die Option *Confirm email* ausschalten. Der Gratis-Mailversand erreicht nur Teammitglieder.
    - Unter *URL Configuration* die Adresse der App als *Site URL* und als *Redirect URL* eintragen.
 5. **Veröffentlichen:** *Settings → Pages* öffnen und *Deploy from a branch* mit `main` und `/ (root)` wählen.
-6. **Mitteilungen einrichten** (optional): Unter *Edge Functions* auf *Deploy a new function → Via Editor*, als Namen `notify` eingeben, den Inhalt von [`supabase/functions/notify/index.ts`](supabase/functions/notify/index.ts) einfügen und *Deploy* drücken. Die Schlüssel erzeugt die Funktion selbst. Auf dem iPhone klappt es ab iOS 16.4 in der App vom Home-Bildschirm.
+6. **Mitteilungen einrichten** (optional): Unter *Edge Functions* auf *Deploy a new function → Via Editor*, als Namen `notify` eingeben, den Inhalt von [`supabase/functions/notify/index.ts`](supabase/functions/notify/index.ts) einfügen und *Deploy* drücken. Die Schlüssel erzeugt die Funktion selbst. Auf dem iPhone klappt es ab iOS 16.4 in der App vom Home-Bildschirm. Für die Erinnerung am Abrechnungstag in den Einstellungen der Funktion *Verify JWT* ausschalten (sie prüft jeden Aufruf selbst) und im *SQL Editor* einmal ausführen: `select public.schedule_reminders('https://DEIN-PROJEKT.supabase.co');`
 7. **Passwort-Hilfe einrichten** (optional): Genauso die Funktion `reset-link` anlegen, mit dem Inhalt von [`supabase/functions/reset-link/index.ts`](supabase/functions/reset-link/index.ts). Der Gratis-Mailversand von Supabase erreicht nur Teammitglieder. Hat jemand das Passwort vergessen, erstellt der Admin damit im Dashboard einen Link und verschickt ihn selbst.
 8. **Aufräumen einrichten:** Ebenso die Funktion `cleanup` anlegen, mit dem Inhalt von [`supabase/functions/cleanup/index.ts`](supabase/functions/cleanup/index.ts), und in ihren Einstellungen *Verify JWT* ausschalten (sie prüft den Aufruf selbst). Dann im *SQL Editor*: `select public.schedule_cleanup('https://DEIN-PROJEKT.supabase.co');`. Sie löscht Gruppen samt Fotos endgültig, wenn die 7 Tage zum Zurückholen vorbei sind.
 9. **Familie einladen:**

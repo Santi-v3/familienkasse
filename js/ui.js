@@ -17,7 +17,7 @@ let leaving = false;
  * @param {{ id: string, title: string, left?: string, onBack?: () => void, right?: string, rightAct?: string,
  *           body: string | (() => string|null), onClose?: () => void, touched?: boolean }} o
  *   left/right sind die Knöpfe in der Kopfzeile. „left“ schließt, oder ruft onBack auf.
- *   touched: Es stehen schon Eingaben drin (Scan, Entwurf); Wegwischen fragt dann nach.
+ *   touched: Es stehen schon Eingaben drin (Scan, Entwurf); Abbrechen und Wegwischen fragen dann nach.
  *   Ist body eine Funktion, zeichnet refreshSheet() den Inhalt bei neuen Daten neu;
  *   liefert sie null, gibt es den Inhalt nicht mehr und das Fenster schließt sich.
  */
@@ -83,7 +83,7 @@ async function swiped(dir) {
 swipe(sheet, { down: () => swiped('down'), right: () => swiped('right'), ready: () => !leaving, edge: true });
 for (const type of ['input', 'change']) sheet.addEventListener(type, () => { touched = true; });
 sheet.addEventListener('click', (e) => { if (e.target.closest('.sheet-body button') && !e.target.closest('[data-act=einstein]')) touched = true; });
-sheet.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (onBack) onBack(); else dismiss(); } });
+sheet.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (onBack) onBack(); else swiped('down'); } });
 // Tippen neben das Fenster schließt es – außer beim Eintragen, damit nichts verloren geht
 sheet.addEventListener('click', (e) => { if (e.target === sheet && !sheet.dataset.id.startsWith('edit-')) dismiss(); });
 

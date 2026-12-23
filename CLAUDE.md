@@ -4,8 +4,10 @@ Haushaltskasse einer Familie als Web-App (GitHub Pages + Supabase). Kein Build-S
 
 ## Regeln
 - Oberfläche und Texte auf Deutsch, einfach und kurz, auch für ältere Menschen. Aussehen wie iOS.
-- Beträge sind ganze Cent. Rechenlogik gehört in die puren Module (`money.js`, `series.js`, `receipt.js`, `store.js`, `einstein.js`, `limits.js`, oberer Teil von `ring.js`) und braucht Tests.
+- Beträge sind ganze Cent. Rechenlogik gehört in die puren Module (`money.js`, `settle.js`, `series.js`, `receipt.js`, `scanimage.js`, `guess.js`, `store.js`, `einstein.js`, `limits.js`, oberer Teil von `ring.js`) und braucht Tests.
 - Datenformat nur erweitern, nie bestehende Felder umdeuten: In der Datenbank liegen echte Einträge.
+- Begleichen: Zahlungen aus einer Abrechnung tragen `settles` (letzter Tag des Zeitraums, dazu `settlesFrom`) und zählen über `countsOn()` zu diesem Zeitraum, nicht zum Tag der Zahlung. Einstellungen der Gruppe stehen in `households.settings` (`simplify`, `weights` = übliche Anteile, `settleDay` = Abrechnungstag, 31 heißt Monatsende) und werden nur mit `saveSettings()` geändert. `due_settlements()` in `supabase.sql` rechnet dasselbe für die Erinnerung am Abrechnungstag: beides zusammen ändern.
+- Bon-Scan: lieber kein Betrag als ein falscher. Ist die Summe nicht sicher gelesen, sagt die App das deutlich.
 - Konto und Person sind fest verbunden (`members.data.userId`). Das setzen nur die Datenbank-Funktionen, nie die Oberfläche. Beitritt nur über Einladungslink.
 - Profil (Name, Foto, Farbe) gehört zum Konto: Tabelle `profiles`, geändert nur über `set_profile`; in den Gruppen liegt eine Kopie. Profilfotos liegen unter `konto/<Kennung>/`, Belege unter der Gruppe.
 - Ohne Gruppe (`state.household === null`) läuft die App normal weiter und zeigt den Hinweis aus `placeholder()`. Nie zurück zur Anmeldung schicken.

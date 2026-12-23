@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { encrypt, vapidHeader, createKeys, createHandler, isPushService, b64url, unb64url } from '../supabase/functions/notify/index.ts';
+import { encrypt, vapidHeader, createKeys, createHandler, isPushService, reminderText, b64url, unb64url } from '../supabase/functions/notify/index.ts';
 
 const importPair = async (pub, priv) => {
   const raw = unb64url(pub);
@@ -56,4 +56,31 @@ test('Funktion: nur an Familienmitglieder, die es wollen, nie an sich selbst', a
   assert.deepEqual(await ask('Bearer ich', { household_id: H, kind: 'entries', messages }), [200, { sent: 1 }]);
   assert.deepEqual(pushed, ['https://web.push.apple.com/mama']);
   assert.equal(removed.length, 1); // abgemeldetes Gerät aufgeräumt
+});
+
+test('Abrechnungstag: Text für die, die zahlen, und die, die bekommen', () => {
+  const x = { group_name: 'Familie', until: '2026-10-31', open_cents: -123405 };
+  assert.deepEqual(reminderText(x), { title: 'Familie: Oktober begleichen', body: 'Heute ist Abrechnungstag. Du hast noch etwas zu zahlen.' });
+  assert.match(reminderText({ ...x, open_cents: 500 }).body, /Du bekommst noch Geld/);
+});
+
+test('Abrechnungstag: nur mit dem Schlüssel der Datenbank, nur wer offen ist und erinnert werden will', async () => {
+  const device = b64url(await crypto.subtle.exportKey('raw', (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])).publicKey));
+  const dev = (user, prefs = {}) => ({ user_id: user, endpoint: `https://web.push.apple.com/${user}`, p256dh: device, auth: 'BTBZMqHH6r4Tts7J_aSIgg', prefs });
+  const vapid = await createKeys(); const pushed = [];
+  const fake = async (url) => {
+    const json = (o) => new Response(JSON.stringify(o));
+    if (url.includes('name=eq.reminders')) return json([{ value: { key: 'geheim' } }]);
+    if (url.includes('name=eq.vapid')) return json([{ value: vapid }]);
+    if (url.includes('due_settlements')) return json(['mama', 'papa'].map((user_id) => ({ user_id, group_name: 'Familie', until: '2026-10-31', open_cents: -500 })));
+    if (url.includes('push_subscriptions')) { assert.match(url, /in\.\(mama,papa\)/); return json([dev('mama'), dev('papa', { reminders: false })]); }
+    if (url.includes('/auth/v1/')) return new Response('{}', { status: 401 });
+    pushed.push(url); return new Response('', { status: 201 });
+  };
+  const handler = createHandler({ url: 'https://p.supabase.co', secret: 'sb_secret_x', fetch: fake });
+  const ask = async (headers) => { const r = await handler(new Request('https://f', { method: 'POST', headers, body: '{}' })); return [r.status, await r.json()]; };
+  assert.equal((await ask({ 'x-reminder-key': 'falsch' }))[0], 401);
+  assert.equal((await ask({}))[0], 401);
+  assert.deepEqual(await ask({ 'x-reminder-key': 'geheim' }), [200, { sent: 1 }]);
+  assert.deepEqual(pushed, ['https://web.push.apple.com/mama']);
 });

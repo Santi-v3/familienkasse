@@ -56,6 +56,10 @@ export async function deleteEntry(col, id) {
     if (!scope) return;
     changes = planDelete(state[col], id, scope);
   }
+  else if (x.createdBy && x.createdBy !== state.uid) { // fremde Einträge nicht aus Versehen
+    const by = state.members.find((m) => m.userId === x.createdBy)?.name;
+    if (!(await confirmBox(`„${titleOf(col, x)}“ löschen?`, by ? `Den Eintrag hat ${by} gemacht. Er verschwindet bei allen.` : 'Der Eintrag verschwindet bei allen.', 'Löschen', true))) return;
+  }
   const photos = changes.filter((c) => !c.doc).flatMap((c) => clone(state[col].find((y) => y.id === c.id)?.photos || []));
   const name = titleOf(col, x);
   closeSheet();

@@ -64,6 +64,12 @@ export const isPushService = (endpoint) => {
   } catch { return false; }
 };
 
+/** Nachricht am Abrechnungstag; `open_cents` unter null heißt: Diese Person zahlt noch. */
+export function reminderText({ group_name: group, until, open_cents: cents }) {
+  const month = new Date(`${until}T12:00:00Z`).toLocaleDateString('de-DE', { month: 'long', timeZone: 'UTC' });
+  return { title: `${group}: ${month} begleichen`, body: `Heute ist Abrechnungstag. ${cents < 0 ? 'Du hast noch etwas zu zahlen.' : 'Du bekommst noch Geld.'}` };
+}
+
 const CORS = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS' };
 const reply = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
 const KINDS = ['entries', 'changes', 'reminders'];
@@ -85,9 +91,45 @@ export function createHandler({ url, secret, fetch: call = fetch }) {
     return read();
   }
 
+  /** Schickt jedem Gerät die Nachricht seiner Person. `messageFor` liefert nichts, wenn es keine gibt. */
+  async function deliver(devices, kind, messageFor, keys, contact) {
+    let sent = 0;
+    await Promise.all(devices.map(async (d) => {
+      const m = messageFor(d.user_id);
+      if (!m || d.prefs?.[kind] === false || !isPushService(d.endpoint)) return;
+      const payload = JSON.stringify({ title: String(m.title).slice(0, 100), body: String(m.body || '').slice(0, 300) });
+      const res = await call(d.endpoint, {
+        method: 'POST',
+        headers: { Authorization: await vapidHeader(d.endpoint, keys, contact || 'https://supabase.com'), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'normal' },
+        body: await encrypt(payload, d.p256dh, d.auth),
+      });
+      if (res.ok) sent += 1;
+      else if (res.status === 404 || res.status === 410) await db(`push_subscriptions?endpoint=eq.${encodeURIComponent(d.endpoint)}`, { method: 'DELETE' }); // Gerät abgemeldet
+      else console.error('Push-Dienst antwortet', res.status, await res.text());
+    }));
+    return sent;
+  }
+  /** Abrechnungstag: Die Datenbank ruft abends an und weiß, bei wem noch etwas offen ist (supabase.sql). */
+  async function remindAll(key) {
+    const [saved] = await db('app_secrets?name=eq.reminders&select=value');
+    if (!saved?.value.key || key !== saved.value.key) return reply({ error: 'keine Berechtigung' }, 401);
+    const due = await db('rpc/due_settlements', { method: 'POST', body: '{}' });
+    if (!due.length) return reply({ sent: 0 });
+    const devices = await db(`push_subscriptions?user_id=in.(${[...new Set(due.map((x) => x.user_id))].join(',')})&select=*`);
+    const keys = await vapidKeys();
+    let sent = 0;
+    for (const x of due) { // eine Person kann in mehreren Gruppen sein
+      const message = reminderText(x);
+      sent += await deliver(devices, 'reminders', (id) => (id === x.user_id ? message : null), keys);
+    }
+    return reply({ sent });
+  }
+
   return async (req) => {
     if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
     try {
+      const reminderKey = req.headers.get('x-reminder-key');
+      if (reminderKey) return await remindAll(reminderKey);
       // Wer ruft an? Nur angemeldete Personen.
       const who = await call(`${url}/auth/v1/user`, { headers: { apikey: secret, Authorization: req.headers.get('Authorization') || '' } });
       if (!who.ok) return reply({ error: 'nicht angemeldet' }, 401);
@@ -103,20 +145,8 @@ export function createHandler({ url, secret, fetch: call = fetch }) {
       if (!members.includes(sender)) return reply({ error: 'keine Berechtigung' }, 403);
 
       const devices = await db(`push_subscriptions?user_id=in.(${members.join(',')})&select=*`);
-      let sent = 0;
-      await Promise.all(devices.map(async (d) => {
-        const m = messages.find((x) => x.user_id === d.user_id);
-        if (!m || d.user_id === sender || !members.includes(d.user_id) || d.prefs?.[kind] === false || !isPushService(d.endpoint)) return;
-        const payload = JSON.stringify({ title: String(m.title).slice(0, 100), body: String(m.body || '').slice(0, 300) });
-        const res = await call(d.endpoint, {
-          method: 'POST',
-          headers: { Authorization: await vapidHeader(d.endpoint, keys, input.contact || 'https://supabase.com'), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'normal' },
-          body: await encrypt(payload, d.p256dh, d.auth),
-        });
-        if (res.ok) sent += 1;
-        else if (res.status === 404 || res.status === 410) await db(`push_subscriptions?endpoint=eq.${encodeURIComponent(d.endpoint)}`, { method: 'DELETE' }); // Gerät abgemeldet
-        else console.error('Push-Dienst antwortet', res.status, await res.text());
-      }));
+      const messageFor = (id) => (id !== sender && members.includes(id) ? messages.find((x) => x.user_id === id) : null);
+      const sent = await deliver(devices, kind, messageFor, keys, input.contact);
       return reply({ sent });
     } catch (e) {
       console.error(e);
