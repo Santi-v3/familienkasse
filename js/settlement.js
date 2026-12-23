@@ -3,7 +3,7 @@
 import { esc, eur, icon, chevron, today, monthName, dayMonth, periodName } from './util.js';
 import { state, memberName, me, expenses, payments, changed, currentTransfers } from './state.js';
 import { addMonths, dateIn, monthOf } from './series.js';
-import { dueUntil, LAST_DAY, openIn, settlementPayments } from './settle.js';
+import { dueUntil, LAST_DAY, openIn, settledUntil, settlementPayments } from './settle.js';
 import { openSheet, closeSheet, emptyState, share, toast } from './ui.js';
 import { create, remove, saveSettings } from './data.js';
 import { avatar, rangeFields } from './views.js';
@@ -37,6 +37,8 @@ function body() {
   const list = p?.transfers || [];
   const chosen = list.filter((t) => !S.off.has(key(t)));
   const inside = p ? expenses().filter((e) => e.date >= p.from && e.date <= p.to) : [];
+  // Haben sie einen Teil schon ohne Abrechnung bezahlt, steht der im Monat danach
+  const freshStart = S.mode === 'month' && settledUntil(expenses(), [...payments(), ...chosen.map((t) => ({ ...t, date: p.to, settles: p.to }))]) >= S.month;
   const wider = p && S.mode === 'range' && (p.from !== S.from || p.to !== S.to);
   return `<div class="seg kinds">${tabs.map(([v, label]) => `<button type="button" class="${S.mode === v ? 'on' : ''}" aria-pressed="${S.mode === v}" data-act="settle-mode" data-id="${v}">${label}</button>`).join('')}</div>
     ${S.mode === 'range' ? `<div class="section">${rangeFields('b', S.from, S.to)}</div>` : ''}
@@ -53,7 +55,7 @@ function body() {
     ${list.length ? `<div class="stack-btns">
       <button type="button" class="btn primary" data-act="settle-now" ${chosen.length ? '' : 'disabled'}>${icon('check')}Als bezahlt eintragen</button>
       <button type="button" class="btn" data-act="settle-share">${icon('share')}Abrechnung verschicken</button>
-      <p class="section-foot">Gebt euch erst das Geld, bar oder per Überweisung. Danach hier eintragen${list.length > 1 ? ', alles auf einmal oder nur, was angehakt ist' : ''}. ${S.mode === 'month' ? `Der ${monthName(addMonths(monthOf(S.month), 1))} fängt dann bei null an.` : ''}</p></div>` : ''}
+      <p class="section-foot">Gebt euch erst das Geld, bar oder per Überweisung. Danach hier eintragen${list.length > 1 ? ', alles auf einmal oder nur, was angehakt ist' : ''}. ${freshStart ? `Der ${monthName(addMonths(monthOf(S.month), 1))} fängt dann bei null an.` : ''}</p></div>` : ''}
     ${inside.length ? `<div class="section"><div class="list"><button type="button" class="cell" data-act="settle-entries"><span class="cell-main"><span class="cell-title">Ausgaben ansehen</span><span class="cell-sub">${inside.length === 1 ? '1 Ausgabe' : `${inside.length} Ausgaben`}${p.from ? '' : ` bis ${dayMonth(p.to)}`}</span></span><span class="cell-value">${eur(inside.reduce((s, e) => s + e.amount, 0))}</span>${chevron()}</button></div></div>` : ''}
     <div class="section"><div class="list">${settleDayField()}</div><p class="section-foot">An diesem Tag erinnert die App jeden Monat alle, die noch etwas offen haben.</p></div>`;
 }
