@@ -1,12 +1,12 @@
 /* Einstiegspunkt: Navigation, Aktionen, Start. */
-import { $, $$, esc, eur, icon, chevron, today, category, centsToInput, uid as newUid, store, MEMBER_COLORS } from './util.js';
+import { $, $$, esc, eur, icon, chevron, today, centsToInput, uid as newUid, store, MEMBER_COLORS } from './util.js';
 import { state, prefs, setPref, onChange, changed, member, memberName, me, usualShare, hasAccount, isOwner, allEntries, currentBalances, currentTransfers, isIncome, groupName } from './state.js';
 import { addMonths, monthOf } from './series.js';
 import { deletedGroups, openInvites, overview, entriesView, drawEntryList, groupView, paymentTitle, talkToEinstein, welcomeCard, myBalance } from './views.js';
 import { reset, settle as springBack, slideBack, slideOut, swipe } from './swipe.js';
-import { statsView, statsMonth, statsDrawn, statsPeople, toggleStatsPerson } from './stats.js';
+import { statsView, statsMonth, statsDrawn, toggleStatsPerson } from './stats.js';
 import { openEditor, saveEditor, editorDraft, editorIsOpen } from './editor.js';
-import { openExpense, editOpenExpense } from './detail.js';
+import { openExpense, editOpenExpense, messageMenu, showThread, threadDrawn } from './detail.js';
 import { openTransfer, saveTransfer } from './transfer.js';
 import { openStatement, stepStatement, reopenStatement } from './statement.js';
 import { syncRecurring, deleteEntry, endSeries, setUntil, openSeriesList, latestOf, seriesWith } from './recurring.js';
@@ -25,7 +25,7 @@ import { remember } from './einstein.js';
 import { canChat, openChat } from './chat.js';
 import { init as initBackend } from './backend.js';
 import { friendly } from './gate.js';
-import { withTimeout } from './store.js';
+import { COLLECTIONS, withTimeout } from './store.js';
 
 const VIEWS = {
   uebersicht: { title: 'Übersicht', render: overview, add: true },
@@ -50,6 +50,7 @@ function draw() {
   if (state.view === 'statistik') statsDrawn(root, drawn !== 'statistik');
   drawn = state.loaded.has('members') ? state.view : '';
   refreshSheet();
+  threadDrawn();
 }
 onChange(draw);
 onChange(syncRecurring);
@@ -136,6 +137,8 @@ const actions = {
   'quick-scan': () => $('#quickScan').click(),
   'open-expense': (el) => openExpense(el.dataset.id, backToStatement()),
   'edit-expense': editOpenExpense,
+  'show-thread': showThread,
+  'message-menu': messageMenu,
   'editor-save': saveEditor,
   'open-payment': (el) => { const p = state.payments.find((x) => x.id === el.dataset.id); if (p) openTransfer(p); },
   'transfer-save': saveTransfer,
@@ -155,19 +158,12 @@ const actions = {
 
   einstein: talkToEinstein,
   chat: openChat,
-  'clear-filter': () => { Object.assign(state.filter, { cat: '', people: [], group: '', month: '', range: false, from: '', to: '' }); changed(); },
+  'clear-filter': () => { Object.assign(state.filter, { kind: '', people: [], group: '', month: '', range: false, from: '', to: '' }); changed(); },
   'stats-period': (el) => { state.stats.period = el.dataset.id; if (el.dataset.id === 'range') startRange(state.stats); changed(); },
   'stats-person': (el) => { toggleStatsPerson(el.dataset.id); changed(); },
-  'stats-by': (el) => { state.stats.by = el.dataset.id; changed(); },
   'stats-step': (el) => { state.stats.at = addMonths(statsMonth(), Number(el.dataset.id)); changed(); },
   'stats-month': (el) => { Object.assign(state.stats, { period: 'month', at: el.dataset.id }); changed(); },
   'stats-year': (el) => { Object.assign(state.stats, { period: 'year', at: `${el.dataset.id}-${statsMonth().slice(5)}` }); changed(); },
-  'stats-category': (el) => {
-    const { period, group, from, to } = state.stats;
-    state.filter = { q: '', cat: el.dataset.id, people: statsPeople(), group, month: period === 'month' ? statsMonth() : '', range: period === 'range', from, to };
-    $('#v-eintraege').dataset.built = '';
-    location.hash = 'eintraege';
-  },
 
   series: openSeriesList,
   'series-menu': (el) => seriesMenu(el.dataset.col, el.dataset.id),
@@ -220,7 +216,7 @@ document.addEventListener('input', (ev) => {
   if (ev.target.id === 'q') { state.filter.q = ev.target.value; drawEntryList(); }
 });
 const SELECTS = {
-  fCat: ['filter', 'cat'], fGroup: ['filter', 'group'],
+  fKind: ['filter', 'kind'], fGroup: ['filter', 'group'],
   sGroup: ['stats', 'group'],
 };
 /** Von–bis: beim ersten Mal der laufende Monat bis heute. */
@@ -282,7 +278,7 @@ async function memberMenu(id) {
   const m = member(id); if (!m) return;
   if (m.userId && m.userId === state.uid) { openProfile(); return; }
   const inside = (x) => x.paidBy === id || x.from === id || x.to === id || Boolean(x.shares?.[id]);
-  const used = [...state.expenses, ...state.payments].some((x) => inside(x) || x.versions?.some((v) => inside(v.fields)));
+  const used = [...state.expenses, ...state.payments].some((x) => inside(x) || x.versions?.some((v) => inside(v.fields))) || state.comments.some((c) => c.by === id);
   const options = [{ label: 'Abrechnung ansehen', value: 'statement' }];
   if (hasAccount(m)) { if (isOwner()) options.push({ label: 'Aus der Gruppe entfernen', value: 'kick', danger: true }); }
   else {
@@ -435,10 +431,10 @@ async function shareVideo() {
 function exportCsv() {
   const q = (v) => { v = String(v ?? ''); return /[;"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; };
   const money = (c) => centsToInput(c);
-  const rows = [['Datum', 'Art', 'Titel', 'Kategorie', 'Anlass', 'Betrag', 'Bezahlt von', 'Aufteilung', 'Notizen']];
+  const rows = [['Datum', 'Art', 'Titel', 'Anlass', 'Betrag', 'Bezahlt von', 'Aufteilung', 'Notizen']];
   for (const x of allEntries()) {
-    if (x.type === 'expense') rows.push([x.date, 'Ausgabe', x.title, category(x.cat).name, groupName(x.group), money(x.amount), memberName(x.paidBy), Object.entries(x.shares || {}).map(([k, v]) => `${memberName(k)}: ${money(v)}`).join(', '), x.notes]);
-    else rows.push([x.date, isIncome(x) ? 'Geldeingang' : 'Geldübergabe', paymentTitle(x), '', '', money(x.amount), isIncome(x) ? '' : memberName(x.from), isIncome(x) ? `bei ${memberName(x.to)}, gehört ${memberName(x.from)}` : '', x.note]);
+    if (x.type === 'expense') rows.push([x.date, 'Ausgabe', x.title, groupName(x.group), money(x.amount), memberName(x.paidBy), Object.entries(x.shares || {}).map(([k, v]) => `${memberName(k)}: ${money(v)}`).join(', '), x.notes]);
+    else rows.push([x.date, isIncome(x) ? 'Geldeingang' : 'Geldübergabe', paymentTitle(x), '', money(x.amount), isIncome(x) ? '' : memberName(x.from), isIncome(x) ? `bei ${memberName(x.to)}, gehört ${memberName(x.from)}` : '', x.note]);
   }
   const csv = '\ufeff' + rows.map((r) => r.map(q).join(';')).join('\n');
   const file = new File([csv], `familienkasse-${today()}.csv`, { type: 'text/csv' });
@@ -464,7 +460,7 @@ function restoreDraft() {
 /* ---------- Start ---------- */
 /* Merkzettel, was man schon kennt: beim Verlassen schreiben, bei der Begrüßung vergleichen */
 const noteKey = () => `fk-gesehen-${state.household?.id || ''}`;
-const complete = () => Boolean(state.backend) && state.loaded.size === 4;
+const complete = () => Boolean(state.backend) && state.loaded.size === COLLECTIONS.length;
 function keepNote() { if (complete() && state.household && greeted()) store.set(noteKey(), JSON.stringify(remember(allEntries(), new Date(), myBalance() ?? undefined))); }
 addEventListener('pagehide', () => { if (document.visibilityState === 'visible') keepNote(); }); // im Hintergrund Angekommenes hat noch niemand gesehen
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') keepNote(); });
@@ -480,7 +476,7 @@ async function start() {
   backend.onError?.((e) => { toast(errorText(e)); reportCrash(e); });
   backend.onStatus((text) => { const n = $('#note'); n.hidden = !text; n.textContent = text || ''; });
   let restored = false;
-  for (const col of ['members', 'groups', 'expenses', 'payments']) {
+  for (const col of COLLECTIONS) {
     backend.store.collection(col).onSnapshot((snap) => {
       state[col] = snap.docs.map((d) => ({ ...d.data(), id: d.id }));
       state.loaded.add(col);

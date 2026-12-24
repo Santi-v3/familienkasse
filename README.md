@@ -9,6 +9,7 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
   <img src="docs/uebersicht.jpg" width="160" alt="Übersicht mit eigenem Stand">
   <img src="docs/abrechnung.jpg" width="160" alt="Monatsabrechnung mit Kindergeld">
   <img src="docs/aufteilen.jpg" width="160" alt="Aufteilung nach Anteilen und Artikeln">
+  <img src="docs/nachrichten.jpg" width="160" alt="Nachrichten zu einer Ausgabe">
   <img src="docs/statistik.jpg" width="160" alt="Statistik zum Blättern">
   <img src="docs/chat.jpg" width="160" alt="Chat mit Einstein über die Ausgaben">
   <img src="docs/einstellungen.jpg" width="160" alt="Einstellungen mit Profil">
@@ -18,13 +19,14 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 
 - **Fair aufteilen:** gleichmäßig, nach Anteilen (z. B. Mama 2, Papa 1, Jonas 1, für jede Ausgabe neu einstellbar), nach festen Beträgen oder **Artikel für Artikel**. Jeder Artikel lässt sich ein- oder ausschalten und bestimmten Personen zuordnen.
 - **Kassenbon scannen:** Händler, Datum, Summe und einzelne Artikel werden direkt auf dem Gerät erkannt. Es läuft kein KI-Dienst, und das Foto verlässt das Gerät nur als Beleg in eurer Datenbank.
+- **Nachrichten zu jeder Ausgabe:** kurz nachfragen oder etwas anmerken, direkt am Eintrag. Alle lesen mit, Ungelesenes steht auf der Übersicht, und aufs Handy kommt eine Mitteilung.
 - **Wer schuldet wem:** Jeder sieht seinen Stand und direkt daneben, an wen er zahlt. Auf Wunsch fasst die App Schulden über mehrere Personen zusammen.
 - **Monatsabrechnung:** erklärt jeden Stand: Anfang, ausgelegt, eigener Anteil, Geldbewegungen, Ende. Monat für Monat zum Blättern.
 - **Geldübergabe und Geldeingang:** Geld zurückgeben, oder Geld verrechnen, das bei jemand anderem ankommt (z. B. Kindergeld bei Mama, das dem Kind gehört).
-- **Daueraufträge** mit festem Tag und optionalem Ende. Eine Erhöhung gilt „ab diesem Monat“, frühere Monate bleiben unverändert.
-- **Statistik:** animierter Ring nach Kategorie oder Person und der Verlauf in denselben Farben, für Monat, Jahr oder gesamt. Personen lassen sich an- und abwählen, z. B. nur Mama und Papa zusammen
+- **Daueraufträge** für Geld, das jeden Monat gleich kommt oder geht, z. B. Kindergeld, mit festem Tag und optionalem Ende. Eine Erhöhung gilt „ab diesem Monat“, frühere Monate bleiben unverändert.
+- **Statistik:** animierter Ring nach Personen und der Verlauf in denselben Farben, für Monat, Jahr oder gesamt. Personen lassen sich an- und abwählen, z. B. nur Mama und Papa zusammen
 - **Einstein**, der Hauskater und das Maskottchen: miaut beim Öffnen (echte Aufnahme), zeigt, was sich seit dem letzten Besuch geändert hat, klatscht zum Öffnen auf den Finger, der den Knopf hält, jubelt, wenn alle Schulden beglichen sind, und erklärt Stand und Statistik in einfachen Sätzen. Tippt man ihn an, redet er weiter, meist über Würstchen. Diese Sätze entstehen nach festen Regeln auf dem Gerät. In den Einstellungen abschaltbar.
-- **Einstein fragen:** Von oben nach unten ziehen, und der Chat ist da: „Wie viel haben wir im Oktober für Essen gehen ausgegeben?“, „Was schulde ich Papa?“, „Wie scanne ich einen Bon?“ Eine kostenlose KI versteht die Frage und schlägt mit Werkzeugen nach, die nur lesen können. Neue Einträge kennt er sofort. Ohne Internet oder ohne KI antworten feste Regeln. Und weil er ein Kater ist, fragt er zwischendurch nach Würstchen.
+- **Einstein fragen:** Von oben nach unten ziehen, und der Chat ist da: „Wie viel haben wir im Oktober bei Edeka ausgegeben?“, „Was schulde ich Papa?“, „Wie scanne ich einen Bon?“ Eine kostenlose KI versteht die Frage und schlägt mit Werkzeugen nach, die nur lesen können. Neue Einträge kennt er sofort. Ohne Internet oder ohne KI antworten feste Regeln. Und weil er ein Kater ist, fragt er zwischendurch nach Würstchen.
 - **Begleichen:** den letzten Monat, alles bis heute oder einen freien Zeitraum abrechnen und alle Zahlungen mit einem Tipp eintragen. Wer den Oktober erst im November bezahlt, startet trotzdem bei null in den November. Auf Wunsch erinnert die App an einem festen Tag im Monat.
 - **Übliche Anteile:** Wer z. B. für ein Kind mitzahlt, bekommt in jeder neuen Ausgabe von selbst zwei Anteile.
 - **Mitteilungen** aufs Handy, wenn einen ein neuer Eintrag betrifft, und Erinnerungen an offene Beträge
@@ -34,7 +36,7 @@ Eine Web-App im Stil von iOS für die gemeinsame Haushaltskasse einer Familie. M
 - **Läuft auch im Funkloch:** startet mit den letzten Daten, neue Einträge werden später nachgereicht
 - **Hilfe-Bereich:** Fehler und Wünsche melden, mit Status und Antwort
 - **Fotos, Notizen, Anlässe (z. B. „Urlaub“), Suche, Filter, Export als CSV**
-- **Sicher:** Anmeldung per E-Mail und Beitritt nur mit Einladungslink, der sich jederzeit erneuern lässt. Die Datenbank erzwingt per Row Level Security, dass jede Gruppe nur ihre eigenen Daten sieht, und per Trigger, dass niemand das Profil eines anderen ändert oder sich als jemand anderes ausgibt.
+- **Sicher:** Anmeldung per E-Mail und Beitritt nur mit Einladungslink, der sich jederzeit erneuern lässt. Die Datenbank erzwingt per Row Level Security, dass jede Gruppe nur ihre eigenen Daten sieht, und per Trigger, dass niemand das Profil eines anderen ändert, in seinem Namen schreibt oder sich als jemand anderes ausgibt.
 - **Bedienbar für alle:** Die Schrift folgt der iPhone-Einstellung „Textgröße“ (Dynamic Type). Dazu gibt es Dunkelmodus, große Tippflächen und Wischgesten wie auf dem iPhone und Bedienung per Tastatur und Screenreader.
 
 ## Technik
@@ -59,7 +61,8 @@ js/
   state.js      zentraler Zustand und abgeleitete Werte
   views.js      Übersicht, Einträge, Gruppe       stats.js      Statistik
   settings.js   Einstellungen und Profil          support.js    Hilfe, Fehlerberichte
-  editor.js     Ausgabe, Aufteilung, Bon-Scan     detail.js     Detailansicht
+  editor.js     Ausgabe, Aufteilung, Bon-Scan     detail.js     Detailansicht mit Nachrichten
+  messages.js   Nachrichten schreiben, Gelesenes merken
   transfer.js   Geldübergabe, Geldeingang         statement.js  Monatsabrechnung
   recurring.js  Daueraufträge in der Oberfläche   push.js       Mitteilungen
   settlement.js Monat oder Zeitraum begleichen, Abrechnungstag
@@ -75,7 +78,8 @@ js/
   series.js     Daueraufträge         |
   receipt.js    Bon-Parser            | pur und
   scanimage.js  Bon-Foto aufbereiten  | getestet
-  guess.js      Kategorie erraten     |
+  guess.js      Titel vorschlagen     |
+  thread.js     Nachrichten sortieren |
   einstein.js   Sätze von Einstein    |
   ai.js         Gespräch mit der KI   |
   lookup.js     Werkzeuge der KI      |

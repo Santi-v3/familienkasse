@@ -1,7 +1,7 @@
 /* Nachschlagen für Einsteins Chat: Was steht in der Kasse? Pures Modul, liest nur.
    Die KI bekommt keine Datenbank, sondern nur diese Werkzeuge. Gerechnet wird hier, mit
    denselben Funktionen wie in der App, damit im Chat nie andere Zahlen stehen als daneben. */
-import { CATEGORIES, category, eur, longDate, monthLabel, plain } from './util.js';
+import { eur, longDate, monthLabel, plain } from './util.js';
 import { balances, countsOn, statement } from './money.js';
 import { LAST_DAY, openIn, settledUntil } from './settle.js';
 import { addMonths, dateIn, monthOf, upcoming } from './series.js';
@@ -26,7 +26,6 @@ export function personId(book, name) {
   if (/^(ich|mir|mich|mein\w*)$/.test(key)) return book.me || undefined;
   return (book.people.find((p) => plain(p.name) === key) || book.people.find((p) => plain(p.name).startsWith(key)))?.id;
 }
-const categoryId = (name) => { const key = plain(name).trim(); return (CATEGORIES.find((c) => c.id === key || plain(c.name) === key) || CATEGORIES.find((c) => plain(c.name).includes(key)))?.id; };
 
 /** Passt eine Ausgabe zu den Suchwörtern? Steht das Gesuchte nur als Artikel auf dem Bon, zählt nur der Artikel. */
 export function match(expense, search) {
@@ -44,14 +43,13 @@ const SORTS = {
   guenstigste: (a, b) => a.amount - b.amount,
   zuletzt_eingetragen: (a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
 };
-const ranked = (map) => Object.fromEntries([...map].sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, money(v)]));
 const count = (list, max, all) => ({ gezeigt: `${Math.min(max, all)} von ${all}`, eintraege: list });
 
 /** Ausgaben auswählen: die gemeinsame Grundlage für KI und feste Antworten. */
-export function select(book, { from = '', to = '9999-12-31', cats = [], payer, person, occasion, search = '' } = {}) {
+export function select(book, { from = '', to = '9999-12-31', payer, person, occasion, search = '' } = {}) {
   const found = [];
   for (const e of book.expenses) {
-    if (e.date < from || e.date > to || (cats.length && !cats.includes(category(e.cat).id))) continue;
+    if (e.date < from || e.date > to) continue;
     if ((payer && e.paidBy !== payer) || (person && !e.shares?.[person]) || (occasion && e.group !== occasion)) continue;
     const hit = match(e, search);
     if (hit) found.push({ ...e, amount: hit.amount, whole: e.amount, hits: hit.items });
@@ -64,20 +62,18 @@ function spending(book, a) {
   const known = (names, find, what, all) => listOf(names).flatMap((n) => { const id = find(n); if (id) return [id]; wrong.push(`${what} „${n}“ gibt es nicht. Es gibt: ${all.join(', ')}.`); return []; });
   const person = (n) => personId(book, n);
   const names = book.people.map((p) => p.name);
-  const cats = known(a.kategorien, categoryId, 'Kategorie', CATEGORIES.map((c) => c.name));
   const [payer] = known(a.bezahlt_von, person, 'Person', names);
   const [with_] = known(a.beteiligt, person, 'Person', names);
   const [occasion] = known(a.anlass, (n) => book.occasions.find((o) => plain(o.name).includes(plain(n)))?.id, 'Anlass', book.occasions.map((o) => o.name));
   for (const day of [a.von, a.bis]) if (day && !isDay(day)) wrong.push(`Datum „${day}“ bitte als JJJJ-MM-TT.`);
   if (wrong.length) return { fehler: wrong.join(' ') };
 
-  const list = select(book, { from: a.von || '', to: a.bis || '9999-12-31', cats, payer, person: with_, occasion, search: a.suche || '' });
+  const list = select(book, { from: a.von || '', to: a.bis || '9999-12-31', payer, person: with_, occasion, search: a.suche || '' });
   const total = sum(list);
-  const byCat = new Map(); const byMonth = new Map(); const paid = new Map(); const share = new Map();
+  const byMonth = new Map(); const paid = new Map(); const share = new Map();
   const add = (map, key, v) => map.set(key, (map.get(key) || 0) + v);
   const onlyItems = list.some((e) => e.hits.length);
   for (const e of list) {
-    add(byCat, category(e.cat).name, e.amount);
     add(byMonth, monthOf(e.date), e.amount);
     if (onlyItems) continue;
     add(paid, e.paidBy, e.amount);
@@ -91,7 +87,6 @@ function spending(book, a) {
     anzahl: list.length, summe: money(total),
     ...(onlyItems ? { hinweis: 'Stand das Gesuchte nur als Artikel auf einem Bon, zählt hier nur dieser Artikel.' } : {}),
     ...(byMonth.size > 1 ? { teuerster_monat: topMonth(byMonth), schnitt_pro_monat: money(Math.round(total / byMonth.size)), nach_monat: Object.fromEntries([...byMonth].sort((x, y) => y[0].localeCompare(x[0])).slice(0, 24).map(([ym, v]) => [monthLabel(ym), money(v)])) } : {}),
-    ...(byCat.size ? { nach_kategorie: ranked(byCat) } : {}),
     ...(people.length ? { nach_person: Object.fromEntries(people.map((id) => [nameOf(book, id), { eigener_anteil: money(share.get(id) || 0), bezahlt_an_der_kasse: money(paid.get(id) || 0) }])) } : {}),
     ...count(sorted.map((e) => entry(book, e, max <= 3)), max, list.length),
   };
@@ -99,7 +94,7 @@ function spending(book, a) {
 function entry(book, e, detailed) {
   const items = e.hits.length ? e.hits : detailed ? (e.items || []).slice(0, 40) : [];
   return {
-    datum: e.date, titel: e.title, betrag: money(e.whole), kategorie: category(e.cat).name, bezahlt_von: nameOf(book, e.paidBy),
+    datum: e.date, titel: e.title, betrag: money(e.whole), bezahlt_von: nameOf(book, e.paidBy),
     anteile: Object.fromEntries(Object.entries(e.shares || {}).filter(([, c]) => c).map(([id, c]) => [nameOf(book, id), money(c)])),
     ...(e.group ? { anlass: book.occasions.find((o) => o.id === e.group)?.name } : {}),
     ...(e.notes ? { notiz: String(e.notes).slice(0, 200) } : {}),
@@ -185,9 +180,8 @@ const tool = (name, description, properties = {}, required = []) => ({ type: 'fu
 const text = (description) => ({ type: 'string', description });
 const RANGE = { von: text('erster Tag, JJJJ-MM-TT; weglassen: von Anfang an'), bis: text('letzter Tag, JJJJ-MM-TT; weglassen: bis heute') };
 export const TOOLS = [
-  tool('ausgaben', 'Sucht Ausgaben und rechnet sie zusammen: Summe, Anzahl, nach Kategorie, Person und Monat, dazu die einzelnen Einträge. Für alle Fragen, wofür und wie viel ausgegeben wurde, was am teuersten war oder was neu eingetragen wurde.', {
+  tool('ausgaben', 'Sucht Ausgaben und rechnet sie zusammen: Summe, Anzahl, nach Person und Monat, dazu die einzelnen Einträge. Für alle Fragen, wie viel ausgegeben wurde, was am teuersten war oder was neu eingetragen wurde.', {
     ...RANGE,
-    kategorien: { type: 'array', items: { type: 'string', enum: CATEGORIES.map((c) => c.name) }, description: 'nur diese Kategorien' },
     suche: text('Wort aus Titel, Notiz oder Artikel auf dem Bon, z. B. Edeka oder Milch'),
     bezahlt_von: text('nur, was diese Person an der Kasse bezahlt hat. Weglassen bei „Was hat Papa ausgegeben?“: Das ist sein eigener Anteil, siehe nach_person.'),
     beteiligt: text('nur Ausgaben, an denen diese Person einen Anteil hat'),

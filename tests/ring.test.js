@@ -1,20 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { arcs, fold, shareOf, shareSlices, slices } from '../js/ring.js';
+import { arcs, shareOf, shareSlices, slices } from '../js/ring.js';
 
-const e = (paidBy, amount, cat = 'a') => ({ paidBy, amount, cat });
+const e = (paidBy, amount) => ({ paidBy, amount });
 
 test('Teile: zusammengezählt, größte zuerst, leere fallen weg', () => {
   const list = [e('mama', 100), e('papa', 500), e('mama', 200), e('lena', 0)];
   assert.deepEqual(slices(list, (x) => x.paidBy), [{ id: 'papa', value: 500 }, { id: 'mama', value: 300 }]);
   assert.deepEqual(slices(list, (x) => x.paidBy, (x) => x.amount / 2)[0], { id: 'papa', value: 250 });
-});
-
-test('Zusammenfassen: Summe bleibt gleich, der Rest steht genau einmal hinten', () => {
-  const parts = [['sonst', 900], ['a', 500], ['b', 400], ['c', 300], ['d', 200], ['e', 100]].map(([id, value]) => ({ id, value }));
-  assert.deepEqual(fold(parts, 5, 'sonst').map((p) => [p.id, p.value]), [['a', 500], ['b', 400], ['c', 300], ['d', 200], ['sonst', 1000]]);
-  assert.deepEqual(fold(parts.slice(1), 5, 'sonst').map((p) => p.id), ['a', 'b', 'c', 'd', 'e']);
-  assert.deepEqual(fold([], 5, 'sonst'), []);
 });
 
 test('Kreis geht genau auf', () => {

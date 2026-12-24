@@ -9,6 +9,7 @@ import { answer, suggestions } from './answers.js';
 import { quipper } from './einstein.js';
 import { hush, speak } from './talk.js';
 import { reset, slideOut, swipe } from './swipe.js';
+import { aboveKeyboard } from './ui.js';
 
 const chat = $('#chat');
 const PATIENCE = 45000;
@@ -128,16 +129,7 @@ async function leave(dir) {
   await slideOut(chat, dir);
   chat.close(); reset(chat);
 }
-/** Mit offener Tastatur bleibt nur der Platz darüber; sonst läge das Eingabefeld dahinter. */
-function fit() {
-  const v = window.visualViewport;
-  if (!v || v.scale > 1.01) return;
-  chat.style.setProperty('--h', `${Math.round(v.height)}px`);
-  chat.style.setProperty('--top', `${Math.round(v.offsetTop)}px`);
-  chat.classList.toggle('typing', innerHeight - v.height > 120);
-  if (chat.open) scrollDown();
-}
-for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, () => { if (chat.open) fit(); });
+const fit = aboveKeyboard(chat, () => true, scrollDown);
 
 const inHeader = (el) => Boolean(el.closest('.chat-nav'));
 swipe(chat, { up: () => leave('up'), down: () => leave('down'), right: () => leave('right'), edge: true, ready: (dir, target) => (dir === 'right' ? target !== chat : inHeader(target)) });

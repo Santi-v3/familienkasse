@@ -1,4 +1,4 @@
-/* Animierter Ring: Verteilung auf Personen oder Kategorien.
+/* Animierter Ring: Verteilung auf Personen.
    Oben die reinen Rechenschritte (getestet), darunter das Zeichnen. */
 import { $, $$, esc, eur } from './util.js';
 
@@ -13,14 +13,6 @@ export const shareOf = (e, people) => people.reduce((s, id) => s + (e.shares?.[i
 /** Anteile je Person, größte zuerst. Zusammen genau so viel wie `shareOf` über alle Einträge. */
 export const shareSlices = (list, people) => people.map((id) => ({ id, value: list.reduce((s, e) => s + (e.shares?.[id] || 0), 0) }))
   .filter((x) => x.value > 0).sort((a, b) => b.value - a.value);
-/** Höchstens `max` Teile; die kleinsten und `rest` selbst kommen hinten zu `rest` zusammen. */
-export function fold(parts, max, rest) {
-  const named = parts.filter((p) => p.id !== rest);
-  const other = parts.find((p) => p.id === rest)?.value || 0;
-  const top = named.length + (other ? 1 : 0) <= max ? named : named.slice(0, max - 1);
-  const left = other + named.slice(top.length).reduce((s, p) => s + p.value, 0);
-  return left ? [...top, { id: rest, value: left }] : top;
-}
 /** Anfang und Ende jedes Teils auf einem Kreis von 0 bis 100. */
 export function arcs(parts) {
   const total = parts.reduce((s, p) => s + p.value, 0);

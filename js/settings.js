@@ -24,7 +24,7 @@ export function settingsView() {
     ${pushSection()}
     ${state.household ? `${section('Aufteilen', toggle('suggest', 'Letzte Aufteilung vorschlagen', prefs.suggest), 'Zeigt beim Eintragen einen Knopf mit den Anteilen vom letzten Mal, z. B. „Mama 2, Papa 1“. Gilt nur auf diesem Gerät.')}` : ''}
     ${section('Einstein', toggle('einstein', 'Einstein anzeigen', prefs.einstein) + toggle('ai', 'KI-Antworten im Chat', prefs.ai && prefs.einstein, !prefs.einstein) + toggle('sound', 'Beim Öffnen miauen', prefs.sound && prefs.einstein, !prefs.einstein),
-    'Zieh oben mit dem Finger nach unten, dann kannst du Einstein etwas fragen. Mit KI-Antworten gehen deine Frage und die Einträge, die er dafür braucht, an eine KI von Cloudflare: Namen, Beträge und Notizen, nie Fotos. Ohne KI antwortet er nach festen Regeln, und alles bleibt auf deinem Gerät. Ist das iPhone stumm geschaltet, miaut er nicht.')}
+    'Zieh oben mit dem Finger nach unten, dann kannst du Einstein etwas fragen. Mit KI-Antworten gehen deine Frage und die Einträge, die er dafür braucht, an eine KI von Cloudflare: Namen, Beträge und Notizen, nie Fotos oder Nachrichten. Ohne KI antwortet er nach festen Regeln, und alles bleibt auf deinem Gerät. Ist das iPhone stumm geschaltet, miaut er nicht.')}
     ${section('Darstellung', `<div class="cell"><div class="seg grow">${[['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']].map(([v, l]) => `<button class="${prefs.theme === v ? 'on' : ''}" aria-pressed="${prefs.theme === v}" data-act="theme" data-id="${v}">${l}</button>`).join('')}</div></div>`,
     'Die Schriftgröße übernimmt die App vom iPhone: Einstellungen → Anzeige & Helligkeit → Textgröße.')}
     ${section('App und Daten', navRow('install', 'Als App installieren') + (state.household ? navRow('export', 'Als Tabelle exportieren') : ''))}
@@ -39,9 +39,9 @@ function pushSection() {
     const on = push === 'on';
     const kind = (k, title) => toggle(`push.${k}`, title, prefs.push[k]);
     return section('Mitteilungen', toggle('push', 'Mitteilungen', on)
-      + (on ? kind('entries', 'Neue Einträge') + kind('changes', 'Änderungen und Gelöschtes') + kind('reminders', 'Erinnerungen ans Zahlen')
+      + (on ? kind('entries', 'Neue Einträge und Nachrichten') + kind('changes', 'Änderungen und Gelöschtes') + kind('reminders', 'Erinnerungen ans Zahlen')
         + `<button class="cell action" data-act="push-test">${icon('bell')}<span class="cell-main"><span class="cell-title">Probe schicken</span></span></button>` : ''),
-    'Du bekommst nur Bescheid, wenn dich ein Eintrag betrifft.');
+    'Du bekommst nur Bescheid, wenn dich ein Eintrag betrifft oder jemand etwas dazu schreibt.');
   }
   const why = push === 'blocked' ? 'Mitteilungen sind für diese App ausgeschaltet. Du kannst sie in den Einstellungen deines Geräts wieder erlauben.'
     : device() !== 'other' && !isInstalled() ? 'Dafür muss die App auf dem Home-Bildschirm liegen: unten „Als App installieren“ öffnen, dann die App über das Symbol starten.'

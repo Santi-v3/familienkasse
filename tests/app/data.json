@@ -1157,7 +1157,6 @@
    "notes": "",
    "photos": [],
    "items": [],
-   "repeat": "monthly",
    "createdAt": "2026-07-03T18:00:00.000Z",
    "createdBy": "",
    "updatedAt": "2026-07-03T18:00:00.000Z",
@@ -1203,6 +1202,32 @@
    "createdAt": "2026-07-10T18:00:00.000Z",
    "createdBy": "",
    "demo": true
+  }
+ },
+ "comments": {
+  "c-demo-1": {
+   "expense": "e-demo-35",
+   "by": "m-mama",
+   "text": "Ist da auch der Sekt für Silvester dabei?",
+   "createdAt": "2026-12-20T17:12:00.000Z"
+  },
+  "c-demo-2": {
+   "expense": "e-demo-35",
+   "by": "m-papa",
+   "text": "Ja, zwei Flaschen. Und Raclettekäse.",
+   "createdAt": "2026-12-20T17:20:00.000Z"
+  },
+  "c-demo-3": {
+   "expense": "e-demo-35",
+   "by": "m-lena",
+   "text": "Super, dann bringe ich nur noch Brot mit.",
+   "createdAt": "2026-12-20T18:03:00.000Z"
+  },
+  "c-demo-4": {
+   "expense": "e-demo-30",
+   "by": "m-papa",
+   "text": "Den Pfand habe ich schon abgezogen.",
+   "createdAt": "2026-12-06T09:30:00.000Z"
   }
  }
 }

@@ -1,11 +1,15 @@
-/* Detailansicht einer Ausgabe. */
-import { $, esc, eur, icon, catIcon, category, longDate, fmtNumber } from './util.js';
-import { state, memberName, groupName } from './state.js';
-import { openSheet } from './ui.js';
+/* Detailansicht einer Ausgabe, unten mit den Nachrichten dazu. */
+import { $, esc, eur, icon, cartIcon, longDate, fmtNumber } from './util.js';
+import { state, me, memberName, groupName } from './state.js';
+import { aboveKeyboard, actionSheet, openSheet, sheetOpen } from './ui.js';
 import { avatar } from './views.js';
+import { when } from './einstein.js';
+import { deleteMessage, markRead, unread, writeMessage } from './messages.js';
+import { MAX_TEXT, startsNew, threadOf } from './thread.js';
 import { openEditor } from './editor.js';
 import { seriesSection } from './recurring.js';
 
+const sheet = $('#sheet');
 const MODE_LABEL = { equal: 'gleichmäßig', shares: 'nach Anteilen', items: 'nach Artikeln', exact: 'nach Beträgen', percent: 'nach Prozent' };
 const row = (title, value) => `<div class="cell"><span class="cell-main"><span class="cell-title">${title}</span></span><span class="cell-value">${esc(value)}</span></div>`;
 
@@ -13,12 +17,17 @@ const row = (title, value) => `<div class="cell"><span class="cell-main"><span c
 export function openExpense(id, onBack) {
   openSheet({
     id: 'detail', title: 'Ausgabe', left: onBack ? 'Zurück' : 'Schließen', onBack,
-    right: 'Bearbeiten', rightAct: 'edit-expense', body: () => detailBody(id),
+    right: 'Bearbeiten', rightAct: 'edit-expense', body: () => detailBody(id), foot: writeField(id),
   });
-  $('#sheet').dataset.expense = id;
+  sheet.dataset.expense = id;
+  const input = $('#sayIn');
+  if (input) grow(input);
+  shown = threadOf(state.comments, id).length;
+  if (unread().some((t) => t.expense === id)) showThread();
+  markRead(id);
 }
 export function editOpenExpense() {
-  const e = state.expenses.find((x) => x.id === $('#sheet').dataset.expense);
+  const e = state.expenses.find((x) => x.id === sheet.dataset.expense);
   if (e) openEditor(e);
 }
 
@@ -31,13 +40,14 @@ function detailBody(id) {
   const editor = state.members.find((m) => m.userId && m.userId === e.updatedBy);
   const edited = e.createdAt && e.updatedAt && new Date(e.updatedAt) - new Date(e.createdAt) > 1000;
   const split = e.split?.mode === 'items'; // sonst sind die Artikel nur zur Info da
+  const thread = threadOf(state.comments, id);
   const items = (e.items || []).map((i) => ({ ...i, on: i.on !== false, who: Array.isArray(i.who) ? i.who : i.who ? [i.who] : [] }));
   return `
-    <div class="detail-head">${catIcon(e.cat)}<h2>${esc(e.title)}</h2><div class="detail-amount">${eur(e.amount)}</div></div>
+    <div class="detail-head">${cartIcon()}<h2>${esc(e.title)}</h2><div class="detail-amount">${eur(e.amount)}</div>
+      ${thread.length ? `<button class="chip" data-act="show-thread">${icon('bubble')}${thread.length === 1 ? '1 Nachricht' : `${thread.length} Nachrichten`}</button>` : ''}</div>
     <div class="section"><div class="list">
       ${row('Bezahlt von', memberName(e.paidBy))}
       ${row('Datum', longDate(e.date))}
-      ${row('Kategorie', category(e.cat).name)}
       ${e.group && groupName(e.group) ? row('Anlass', groupName(e.group)) : ''}
     </div></div>
     <div class="section">
@@ -58,5 +68,72 @@ function detailBody(id) {
     <div class="section">
       <div class="list"><button class="cell destructive" data-act="delete-entry" data-col="expenses" data-id="${esc(e.id)}">Eintrag löschen</button></div>
       <p class="section-foot center">${e.fromRepeat ? `${icon('repeat', 'inline')} Automatisch eingetragen` : `Eingetragen${by ? ` von ${esc(by.name)}` : ''}${e.createdAt ? ` am ${stampOf(e.createdAt)}` : ''}`}${edited ? `<br>Zuletzt geändert${editor ? ` von ${esc(editor.name)}` : ''} am ${stampOf(e.updatedAt)}` : ''}</p>
-    </div>`;
+    </div>
+    ${threadSection(thread)}`;
+}
+
+/* ---------- Nachrichten ---------- */
+function threadSection(thread) {
+  const mine = me()?.id;
+  const now = new Date();
+  const bubble = (c, i) => {
+    const own = c.by === mine;
+    const head = startsNew(c, thread[i - 1]) ? `<small>${own ? '' : `${avatar(c.by, 'xs')}<b>${esc(memberName(c.by))}</b>`}<span>${when(new Date(c.createdAt), now)}</span></small>` : '';
+    const text = `<p>${esc(c.text)}</p>`;
+    return `<div class="said ${own ? 'mine' : ''}">${head}${own ? `<button data-act="message-menu" data-id="${esc(c.id)}">${text}</button>` : text}</div>`;
+  };
+  return `<div class="section thread" id="thread"><div class="section-head"><h2>Nachrichten</h2></div>
+    ${thread.length ? `<div class="says">${thread.map(bubble).join('')}</div>` : '<p class="section-foot">Eine Frage oder ein Hinweis zu dieser Ausgabe? Schreib unten etwas dazu. Alle in der Gruppe können es lesen.</p>'}</div>`;
+}
+const unsent = new Map(); // angefangener Text je Ausgabe, falls das Fenster vorher zugeht
+const writeField = (id) => (me() ? `<form class="chat-form say" id="sayForm"><textarea id="sayIn" rows="1" maxlength="${MAX_TEXT}" placeholder="Nachricht schreiben" aria-label="Nachricht zu dieser Ausgabe" enterkeyhint="send">${esc(unsent.get(id) || '')}</textarea>
+  <button type="submit" aria-label="Nachricht senden">${icon('arrowUp')}</button></form>` : '');
+/** Das Feld wächst mit dem Text; die neueste Nachricht bleibt dabei zu sehen. */
+function grow(input) {
+  const before = nearEnd(60);
+  input.style.height = 'auto'; input.style.height = `${input.scrollHeight + 1}px`;
+  if (before) showThread();
+}
+const nearEnd = (distance) => { const body = $('#sheetBody'); return body.scrollTop > 0 && body.scrollHeight - body.scrollTop - body.clientHeight < distance; };
+
+const typing = () => document.activeElement?.id === 'sayIn';
+/** Zur neuesten Nachricht; ohne Nachrichten zur Überschrift. */
+export function showThread() {
+  const body = $('#sheetBody');
+  body.scrollTop = body.scrollHeight;
+}
+const fit = aboveKeyboard(sheet, typing, showThread);
+sheet.addEventListener('focusin', () => { if (typing()) { fit(); showThread(); } });
+
+let shown = 0; // so viele Nachrichten standen beim letzten Zeichnen da
+/** Nach jedem Zeichnen: Neues in Sicht holen und als gelesen merken, solange man wirklich hinschaut. */
+export function threadDrawn() {
+  if (!sheetOpen('detail') || document.visibilityState !== 'visible') return;
+  const id = sheet.dataset.expense;
+  const thread = threadOf(state.comments, id);
+  if (thread.length > shown && (thread.at(-1).by === me()?.id || typing() || nearEnd(200))) showThread();
+  shown = thread.length;
+  markRead(id);
+}
+document.addEventListener('visibilitychange', threadDrawn);
+
+async function sendMessage() {
+  const input = $('#sayIn');
+  const text = input.value.trim();
+  const expense = state.expenses.find((x) => x.id === sheet.dataset.expense);
+  if (!text || !expense) return;
+  const put = (value) => { unsent.set(expense.id, value); if (input.isConnected) { input.value = value; grow(input); } };
+  put('');
+  const ok = await writeMessage(expense, text);
+  if (!ok && !input.value) put(text); // nicht gesichert: der Text soll nicht verloren sein
+}
+sheet.addEventListener('submit', (e) => { if (e.target.id === 'sayForm') { e.preventDefault(); sendMessage(); } });
+sheet.addEventListener('input', (e) => { if (e.target.id === 'sayIn') { grow(e.target); unsent.set(sheet.dataset.expense, e.target.value); } });
+sheet.addEventListener('keydown', (e) => { if (e.target.id === 'sayIn' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); sendMessage(); } });
+
+export async function messageMenu(el) {
+  const c = state.comments.find((x) => x.id === el.dataset.id);
+  if (!c) return;
+  const start = c.text.length > 80 ? `${c.text.slice(0, 80)} …` : c.text;
+  if (await actionSheet('Deine Nachricht', [{ label: 'Nachricht löschen', value: true, danger: true }], start)) deleteMessage(c.id);
 }

@@ -19,7 +19,6 @@ Mwst 7%  0,34`;
 test('typischer REWE-Bon', () => {
   const r = parseReceipt(REWE);
   assert.equal(r.haendler, 'REWE');
-  assert.equal(r.kategorie, 'lebensmittel');
   assert.equal(r.summe, 7.67);
   assert.equal(r.datum, '2026-12-21');
   assert.equal(r.hinweis, 'Mit Karte bezahlt');
@@ -30,7 +29,6 @@ test('typischer REWE-Bon', () => {
 test('Tankstelle mit "zu zahlen" und Barzahlung', () => {
   const r = parseReceipt(`ARAL Station Musterstadt\nSuper E10 42,13 l\nBetrag  74,99\nZu zahlen 74,99 EUR\nGegeben BAR 80,00\nRückgeld 5,01\n03.11.2026`);
   assert.equal(r.haendler, 'Aral');
-  assert.equal(r.kategorie, 'mobilitaet');
   assert.equal(r.summe, 74.99);
   assert.equal(r.datum, '2026-11-03');
   assert.equal(r.hinweis, 'Bar bezahlt');

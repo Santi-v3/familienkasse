@@ -15,9 +15,10 @@ let leaving = false;
 /**
  * Öffnet das Fenster von unten.
  * @param {{ id: string, title: string, left?: string, onBack?: () => void, right?: string, rightAct?: string,
- *           body: string | (() => string|null), onClose?: () => void, touched?: boolean }} o
+ *           body: string | (() => string|null), foot?: string, onClose?: () => void, touched?: boolean }} o
  *   left/right sind die Knöpfe in der Kopfzeile. „left“ schließt, oder ruft onBack auf.
  *   touched: Es stehen schon Eingaben drin (Scan, Entwurf); Abbrechen und Wegwischen fragen dann nach.
+ *   foot bleibt unter dem Inhalt stehen und wird nicht neu gezeichnet, z. B. ein Eingabefeld.
  *   Ist body eine Funktion, zeichnet refreshSheet() den Inhalt bei neuen Daten neu;
  *   liefert sie null, gibt es den Inhalt nicht mehr und das Fenster schließt sich.
  */
@@ -34,10 +35,11 @@ export function openSheet(o) {
       <h2 class="sheet-title">${esc(o.title)}</h2>
       <div class="nav-side right">${o.right ? `<button class="nav-btn bold" data-act="${esc(o.rightAct || '')}" id="sheetRight">${esc(o.right)}</button>` : ''}</div>
     </div>
-    <div class="sheet-body" id="sheetBody">${body}</div>`;
+    <div class="sheet-body" id="sheetBody">${body}</div>${o.foot || ''}`;
   lastBody = body;
   onBack = o.onBack || null;
   touched = Boolean(o.touched); leaving = false; reset(sheet);
+  sheet.classList.remove('typing');
   if (!sheet.open) sheet.showModal();
   sheet.querySelector('.sheet-body').scrollTop = 0;
   return sheet;
@@ -86,6 +88,24 @@ sheet.addEventListener('click', (e) => { if (e.target.closest('.sheet-body butto
 sheet.addEventListener('click', (e) => { if (e.target.closest('[data-close]')) { if (onBack) onBack(); else swiped('down'); } });
 // Tippen neben das Fenster schließt es – außer beim Eintragen, damit nichts verloren geht
 sheet.addEventListener('click', (e) => { if (e.target === sheet && !sheet.dataset.id.startsWith('edit-')) dismiss(); });
+
+/**
+ * Mit offener Tastatur bleibt nur der Platz darüber; sonst läge ein Eingabefeld ganz unten dahinter.
+ * Setzt --h, --top und die Klasse „typing“, solange `active` gilt.
+ * @returns {() => void}  misst sofort neu
+ */
+export function aboveKeyboard(el, active, fitted) {
+  const fit = () => {
+    const v = window.visualViewport;
+    if (!v || v.scale > 1.01) return;
+    el.style.setProperty('--h', `${Math.round(v.height)}px`);
+    el.style.setProperty('--top', `${Math.round(v.offsetTop)}px`);
+    el.classList.toggle('typing', active() && innerHeight - v.height > 120);
+    if (el.open && active()) fitted();
+  };
+  for (const type of ['resize', 'scroll']) window.visualViewport?.addEventListener(type, () => { if (el.open) fit(); });
+  return fit;
+}
 
 /* ---------- Alert / Bestätigen / Eingabe ---------- */
 const alertEl = $('#alert');

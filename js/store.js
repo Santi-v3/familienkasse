@@ -8,7 +8,7 @@
  *
  * `remote` und `cache` kommen von außen, darum lässt sich alles ohne Netz testen.
  */
-export const COLLECTIONS = ['members', 'groups', 'expenses', 'payments'];
+export const COLLECTIONS = ['members', 'groups', 'expenses', 'payments', 'comments'];
 
 /** Verbindungsproblem (vorübergehend) oder echte Ablehnung? Safari meldet „Load failed“. */
 export const isOffline = (e) => /failed to fetch|load failed|network|offline|timeout|timed out|aborted/i.test(String(e?.message || e || '')) || e?.status === 0 || e?.status >= 502;

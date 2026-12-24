@@ -1,5 +1,5 @@
 /* Daueraufträge in der Oberfläche: nachtragen, ändern, löschen, beenden, Liste. */
-import { esc, eur, icon, chevron, catIcon, today, monthLabel, monthName, clone } from './util.js';
+import { esc, eur, icon, chevron, cartIcon, today, monthLabel, monthName, clone } from './util.js';
 import { state, memberName, leftIn, isIncome } from './state.js';
 import {
   dueRecurrences, planEdit, planDelete, planEnd, planFor, templateOf, isRunning, seriesMonth, contentOf, monthOf, addMonths, upcoming, peopleIn,
@@ -112,10 +112,10 @@ function listBody() {
   const cost = all.filter((x) => x.col === 'expenses').reduce((s, x) => s + x.fields.amount, 0);
   return `<div class="section"><div class="list">${all.length ? all.map(({ col, t, fields, day }) => `
       <button class="cell has-icon" data-act="series-menu" data-col="${col}" data-id="${esc(t.id)}">
-        ${col === 'expenses' ? catIcon(fields.cat) : `<span class="icon round" style="background:${isIncome(fields) ? '#34c759' : 'var(--tint)'}">${icon(isIncome(fields) ? 'inbox' : 'arrows')}</span>`}
+        ${col === 'expenses' ? cartIcon() : `<span class="icon round" style="background:${isIncome(fields) ? '#34c759' : 'var(--tint)'}">${icon(isIncome(fields) ? 'inbox' : 'arrows')}</span>`}
         <span class="cell-main"><span class="cell-title clamp2">${esc(titleOf(col, fields))}</span><span class="cell-sub">am ${day}.${t.until ? ` bis ${monthLabel(t.until)}` : ''} · ${col === 'expenses' ? `${esc(memberName(fields.paidBy))} zahlt` : isIncome(fields) ? `geht an ${esc(memberName(fields.to))}` : 'Übergabe'}</span>${leftIn(fields).length ? `<span class="cell-sub neg">rechnet noch mit ${esc(leftIn(fields).map(memberName).join(', '))}</span>` : ''}</span>
         <span class="cell-amount">${eur(fields.amount)}</span>${chevron()}</button>`).join('')
-    : emptyState('repeat', 'Keine Daueraufträge', 'Stelle bei einem Eintrag „Wiederholen“ auf „Jeden Monat“, z. B. für Miete oder Kindergeld.')}</div>
+    : emptyState('repeat', 'Keine Daueraufträge', 'Stelle bei einem Geldeingang oder einer Geldübergabe „Wiederholen“ auf „Jeden Monat“, z. B. für Kindergeld.')}</div>
     ${cost ? `<p class="section-foot">Feste Ausgaben: ${eur(cost)} pro Monat.</p>` : ''}</div>`;
 }
 /** Neuester Eintrag einer Serie – dort ändert man Betrag oder Aufteilung. */

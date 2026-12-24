@@ -1,13 +1,13 @@
 /* Ausgabe anlegen oder bearbeiten – inklusive Bon-Scan, Aufteilung nach
-   Anteilen oder Artikeln, Notizen, Fotos und Daueraufträgen. */
-import { $, $$, esc, eur, icon, parseCents, centsToInput, fmtNumber, today, CATEGORIES, category } from './util.js';
+   Anteilen oder Artikeln, Notizen und Fotos. */
+import { $, $$, esc, eur, icon, parseCents, centsToInput, fmtNumber, today } from './util.js';
 import { state, prefs, member, memberName, memberColor, activeMembers, me, expenses, byNewest, usualShare } from './state.js';
 import { templateOf } from './series.js';
 import { splitExpense, splitByItems, sumItems } from './money.js';
-import { commonTitles, guessCategory } from './guess.js';
+import { commonTitles } from './guess.js';
 import { openSheet, closeSheet, toast, confirmBox } from './ui.js';
 import { save, newId, shrinkImage, uploadPhoto, deletePhoto } from './data.js';
-import { saveInSeries, untilOptions } from './recurring.js';
+import { saveInSeries } from './recurring.js';
 import { notifyEntry } from './push.js';
 import { avatar, entryKinds } from './views.js';
 
@@ -68,11 +68,9 @@ export function openEditor(existing = null, opts = {}) {
     uploading: 0,
     // Betrag vom Bon: gilt, auch wenn die gelesenen Artikel nicht genau dazu passen
     scanned: d ? Boolean(d.scanned) : Boolean(existing?.items?.length && sumItems(existing.items.map(normItem)) !== existing.amount),
-    catChosen: Boolean(existing || d),
   };
 
   const groups = state.groups;
-  const series = existing && templateOf(state.expenses, existing);
   openSheet({
     id: 'edit-expense',
     title: E.id ? 'Ausgabe bearbeiten' : 'Neue Ausgabe',
@@ -98,14 +96,9 @@ export function openEditor(existing = null, opts = {}) {
 
       <div class="section"><div class="list">
         <label class="cell field"><span>Datum</span><input type="date" id="eDate" value="${esc(src.date || today())}"></label>
-        <label class="cell field"><span>Kategorie</span><select id="eCat">${CATEGORIES.map((c) => `<option value="${c.id}" ${c.id === (src.cat || 'lebensmittel') ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
         <label class="cell field"><span>Bezahlt von</span><select id="ePaid">${people.map((p) => `<option value="${esc(p.id)}" ${p.id === payer ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>
         ${groups.length ? `<label class="cell field"><span>Anlass</span><select id="eGroup"><option value="">Keiner</option>${groups.map((g) => `<option value="${esc(g.id)}" ${g.id === (src.group || '') ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}</select>${icon('chevronDown', 'chev')}</label>` : ''}
-        ${series ? '' : `<label class="cell field"><span>Wiederholen</span><select id="eRepeat"><option value="">Nie</option><option value="monthly" ${src.repeat === 'monthly' ? 'selected' : ''}>Jeden Monat</option></select>${icon('chevronDown', 'chev')}</label>
-        <label class="cell field" id="untilRow" hidden><span>Endet</span><select id="eUntil">${untilOptions(src.until)}</select>${icon('chevronDown', 'chev')}</label>`}
-      </div>
-      ${series ? '' : '<p class="section-foot" id="repeatInfo"></p>'}
-      </div>
+      </div></div>
 
       <div class="section">
         <div class="section-head"><h2>Aufteilen</h2></div>
@@ -195,10 +188,9 @@ function drawPhotos() {
     + `<label class="add">${icon('camera')}Foto<input type="file" accept="image/*" multiple id="photoIn" hidden></label>`;
 }
 
-/** Eigene letzte ungleiche Aufteilung dieser Kategorie, z. B. „Mama 2, Papa 1“ – als Vorschlag, nie automatisch. */
+/** Eigene letzte ungleiche Aufteilung, z. B. „Mama 2, Papa 1“ – als Vorschlag, nie automatisch. */
 function lastSplit() {
-  const cat = $('#eCat').value;
-  const e = expenses().filter((x) => x.cat === cat && x.createdBy === state.uid && x.split?.mode === 'shares').sort(byNewest)
+  const e = expenses().filter((x) => x.createdBy === state.uid && x.split?.mode === 'shares').sort(byNewest)
     .find((x) => new Set(Object.values(x.split.parts)).size > 1 || Object.keys(x.split.parts).length < E.people.length);
   if (!e || !Object.keys(e.split.parts).every((id) => E.people.includes(id))) return null;
   const parts = e.split.parts;
@@ -249,13 +241,6 @@ function update() {
 
   updateSuggestion();
   $('#eItemSum').textContent = E.items.length ? eur(sumItems(E.items)) : '';
-  const rep = $('#repeatInfo');
-  if (rep) {
-    const on = $('#eRepeat')?.value === 'monthly';
-    $('#untilRow').hidden = !on;
-    const day = Number(($('#eDate').value || today()).slice(8, 10));
-    rep.textContent = on ? `Wird jeden Monat am ${day}. automatisch eingetragen (bei kürzeren Monaten am Monatsende).` : '';
-  }
   return r;
 }
 /** Bei Artikeln von Hand ist der Betrag immer ihre Summe. Nach einem Scan gilt, was auf dem Bon steht oder eingetippt wurde, auch wenn man falsch gelesene Artikel ändert oder löscht. */
@@ -282,7 +267,6 @@ function onInput(e) {
   if (t.dataset.itemName != null) { E.items[Number(t.dataset.itemName)].name = t.value.slice(0, 80); return; }
   if (t.dataset.itemPrice != null) { const c = parseCents(t.value); E.items[Number(t.dataset.itemPrice)].price = Number.isNaN(c) ? 0 : c; amountFromItems(); update(); return; }
   if (t.id === 'eAmount') { E.typed = true; update(); }
-  if (t.id === 'eTitle') guessFromTitle();
 }
 function onChange(e) {
   const t = e.target;
@@ -290,14 +274,6 @@ function onChange(e) {
   else if (t.id === 'photoIn' && t.files.length) { addPhotos([...t.files]); t.value = ''; }
   else if (t.dataset.itemOn != null) { E.items[Number(t.dataset.itemOn)].on = t.checked; drawItems(); update(); }
   else if (t.id === 'ePaid') { drawItems(); update(); }
-  else if (t.id === 'eCat') { E.catChosen = true; update(); }
-  else if (t.id === 'eRepeat' || t.id === 'eDate') update();
-}
-/** Solange niemand selbst eine Kategorie gewählt hat, folgt sie dem Titel. */
-function guessFromTitle() {
-  if (E.catChosen) return;
-  const cat = guessCategory($('#eTitle').value, expenses()) || 'lebensmittel';
-  if ($('#eCat').value !== cat) { $('#eCat').value = cat; updateSuggestion(); }
 }
 function onClick(e) {
   const t = e.target.closest('button,[data-act]'); if (!t || !E) return;
@@ -373,7 +349,6 @@ async function scan(file) {
     const known = r.stand !== 'geschaetzt'; // sonst fehlt die Summe auf dem Foto, und die lesbaren Artikel sind zu wenig
     $('#eAmount').value = known ? centsToInput(total) : '';
     if (/^\d{4}-\d\d-\d\d$/.test(r.datum || '') && r.datum <= today()) $('#eDate').value = r.datum;
-    if (CATEGORIES.some((c) => c.id === r.kategorie)) { $('#eCat').value = r.kategorie; E.catChosen = true; }
     const items = (r.positionen || []).map((p) => normItem({ name: p.name, price: Math.round(Number(p.preis) * 100) })).filter((p) => p.name && p.price);
     if (items.length || form.scanned) E.items = items; // geteilt wird nach Anteilen; wer einzelne Artikel zuordnen will, tippt auf „Artikel“
     E.typed = false;
@@ -397,7 +372,7 @@ async function scan(file) {
 /* ---------- Speichern ---------- */
 export async function saveEditor() {
   if (!E) return;
-  const title = $('#eTitle').value.trim() || category($('#eCat').value).name;
+  const title = $('#eTitle').value.trim() || 'Einkauf';
   const total = parseCents($('#eAmount').value);
   const date = $('#eDate').value;
   if (!(total > 0) && E.mode === 'items') { $('#eItemBox').scrollIntoView({ block: 'center', behavior: 'smooth' }); toast('Bitte Artikel mit Preis eintragen.'); return; }
@@ -414,10 +389,10 @@ export async function saveEditor() {
   const now = new Date().toISOString();
   const id = E.id || newId('expenses');
   const ex = E.existing || {};
-  const repeat = $('#eRepeat')?.value || '';
   const doc = {
     title: title.slice(0, 120), amount: total, date,
-    cat: $('#eCat').value, group: $('#eGroup')?.value || '', paidBy: $('#ePaid').value,
+    cat: ex.cat || 'lebensmittel', // zeigt die App nicht mehr an; bleibt, damit alte Einträge nichts verlieren
+    group: $('#eGroup')?.value || '', paidBy: $('#ePaid').value,
     split: { mode: E.mode, parts: Object.fromEntries(Object.entries(r.parts).map(([k, v]) => [k, E.mode === 'equal' ? 1 : v])) },
     shares: r.shares,
     notes: $('#eNotes').value.trim().slice(0, 4000),
@@ -426,7 +401,6 @@ export async function saveEditor() {
     createdAt: ex.createdAt || now, createdBy: ex.createdBy || state.uid || '',
     updatedAt: now, updatedBy: state.uid || '',
   };
-  if (repeat) { doc.repeat = repeat; if ($('#eUntil').value) doc.until = $('#eUntil').value; }
 
   $('#sheetRight').disabled = true;
   const form = E;
@@ -441,7 +415,7 @@ export async function saveEditor() {
   const isNew = !form.id;
   notifyEntry('expenses', doc, isNew ? '' : 'geändert');
   if (E === form) closeSheet();
-  toast(isNew ? (repeat ? 'Gesichert – kommt jetzt jeden Monat' : 'Ausgabe gesichert') : 'Änderungen gesichert');
+  toast(isNew ? 'Ausgabe gesichert' : 'Änderungen gesichert');
 }
 
 /** Für das Wiederherstellen nach einem Neuladen der Seite. */
@@ -449,7 +423,7 @@ export function editorDraft() {
   if (!E || !$('#eTitle')) return null;
   return {
     id: E.id, title: $('#eTitle').value, amount: $('#eAmount').value, date: $('#eDate').value,
-    cat: $('#eCat').value, group: $('#eGroup')?.value, paidBy: $('#ePaid').value, repeat: $('#eRepeat')?.value, until: $('#eUntil')?.value,
+    group: $('#eGroup')?.value, paidBy: $('#ePaid').value,
     mode: E.mode, weights: E.weights, exact: E.exact, included: [...E.included], scanned: E.scanned,
     items: E.items, photos: E.photos, notes: $('#eNotes').value,
   };

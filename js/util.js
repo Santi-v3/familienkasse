@@ -1,4 +1,4 @@
-/* Kleine Helfer: DOM, Formatierung, Datum, Symbole, Kategorien. */
+/* Kleine Helfer: DOM, Formatierung, Datum, Symbole. */
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -93,19 +93,10 @@ const PATHS = {
   out: '<path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10"/>',
   download: '<path d="M12 3v12M7.5 10.5 12 15l4.5-4.5M5 20h14"/>',
   phone: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18.5h3"/>',
+  bubble: '<path d="M20.5 11.5c0 4.1-3.8 7.4-8.5 7.4-1.1 0-2.2-.2-3.2-.5L4 20.2l1.3-3.7a7 7 0 0 1-1.8-5c0-4.1 3.8-7.4 8.5-7.4s8.5 3.3 8.5 7.4z"/>',
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
   ellipsis: '<circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/>',
-  // Kategorien
   cart: '<path d="M3 4h2l2.4 11h10.2L20 7H6.2"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
-  sofa: '<path d="M5 11V8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v3"/><path d="M3 12a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v5H3zM5 17v2M19 17v2"/>',
-  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
-  car: '<path d="M5 16l1.6-6h10.8L19 16M3 16h18v3H3zM7 19v2M17 19v2"/>',
-  ticket: '<path d="M3 8a2 2 0 0 0 0 4v4h18v-4a2 2 0 0 1 0-4V4H3z" transform="translate(0 2)"/><path d="M10 6v12" stroke-dasharray="2 2"/>',
-  fork: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 0-3 2-3 6s1 4 3 4v8"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/>',
-  heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
-  kid: '<circle cx="12" cy="6" r="3"/><path d="M6 21l2-8h8l2 8M8 13l-3-3M16 13l3-3"/>',
-  gift: '<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7c-1-3-5-4-5-1.5S12 7 12 7zM12 7c1-3 5-4 5-1.5S12 7 12 7z"/>',
   dots: '<circle cx="6" cy="12" r="1.6" fill="currentColor"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/><circle cx="18" cy="12" r="1.6" fill="currentColor"/>',
 };
 export function icon(name, cls = '') {
@@ -115,21 +106,7 @@ export function icon(name, cls = '') {
 }
 export const chevron = () => icon('chevron', 'chev');
 
-/* ---------- Kategorien (an Apples Systemfarben angelehnt; im Ringdiagramm paarweise unterscheidbar) ---------- */
-export const CATEGORIES = [
-  { id: 'lebensmittel', name: 'Lebensmittel', color: '#34c759', icon: 'cart', hint: 'Supermarkt, Bäcker, Drogerie' },
-  { id: 'haushalt', name: 'Haushalt', color: '#ff9500', icon: 'sofa', hint: 'Haushaltswaren, Möbel, Reparaturen' },
-  { id: 'wohnen', name: 'Wohnen & Nebenkosten', color: '#5856d6', icon: 'bolt', hint: 'Miete, Strom, Internet, Versicherung' },
-  { id: 'mobilitaet', name: 'Auto & Mobilität', color: '#00857c', icon: 'car', hint: 'Tanken, Tickets, Auto' },
-  { id: 'freizeit', name: 'Freizeit', color: '#af52de', icon: 'ticket', hint: 'Kino, Sport, Ausflüge, Abos' },
-  { id: 'restaurant', name: 'Essen gehen', color: '#a0522d', icon: 'fork', hint: 'Restaurant, Lieferdienst, Café' },
-  { id: 'urlaub', name: 'Urlaub', color: '#00b0d8', icon: 'sun', hint: 'Reisen, Hotel, Flüge' },
-  { id: 'gesundheit', name: 'Gesundheit', color: '#ff2d55', icon: 'heart', hint: 'Apotheke, Arzt' },
-  { id: 'kinder', name: 'Kinder & Schule', color: '#0a84ff', icon: 'kid', hint: 'Schule, Kita, Spielzeug, Kleidung' },
-  { id: 'geschenke', name: 'Geschenke', color: '#f07ac0', icon: 'gift', hint: 'Geschenke, Feiern' },
-  { id: 'sonstiges', name: 'Sonstiges', color: '#8e8e93', icon: 'dots', hint: 'Alles andere' },
-];
-export const category = (id) => CATEGORIES.find((c) => c.id === id) || CATEGORIES[CATEGORIES.length - 1];
-export const catIcon = (id) => { const c = category(id); return `<span class="icon" style="background:${c.color}">${icon(c.icon)}</span>`; };
+/** Zeichen einer Ausgabe in Listen. */
+export const cartIcon = () => `<span class="icon" style="background:#34c759">${icon('cart')}</span>`;
 
 export const MEMBER_COLORS = ['#007aff', '#ff2d55', '#ff9500', '#34c759', '#af52de', '#5ac8fa', '#ffcc00', '#a2845e'];

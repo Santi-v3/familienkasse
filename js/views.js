@@ -1,5 +1,5 @@
 /* Die Tabs Übersicht, Einträge und Gruppe (Statistik: stats.js). */
-import { $, esc, eur, eurRound, icon, chevron, catIcon, category, CATEGORIES, today, monthLabel, monthName, dateLabel, periodName } from './util.js';
+import { $, esc, eur, eurRound, icon, chevron, cartIcon, today, monthLabel, monthName, dateLabel, periodName } from './util.js';
 import {
   state, prefs, member, memberName, namesOf, memberColor, activeMembers, usualShare, leftIn, me, hasAccount, isOwner, groupName, expenses, payments, allEntries, isIncome, currentBalances, currentTransfers,
 } from './state.js';
@@ -7,7 +7,8 @@ import { dateIn, monthOf, upcoming } from './series.js';
 import { LAST_DAY, openIn } from './settle.js';
 import { dueCard, settleDayField } from './settlement.js';
 import { emptyState } from './ui.js';
-import { fold, slices } from './ring.js';
+import { slices } from './ring.js';
+import { unread } from './messages.js';
 import { storyHtml } from './story.js';
 import { tellFacts, tellOverview, tellStats, findNews, when } from './einstein.js';
 import { talk } from './talk.js';
@@ -38,12 +39,30 @@ function expenseRow(e) {
   const mine = m ? (e.shares?.[m.id] || 0) : 0;
   const photo = (e.photos || [])[0];
   const extras = [
-    e.repeat || e.fromRepeat ? icon('repeat') : '', e.notes ? icon('note') : '', (e.photos || []).length ? icon('photo') : '',
+    e.repeat || e.fromRepeat ? icon('repeat') : '', e.notes ? icon('note') : '', (e.photos || []).length ? icon('photo') : '', messageMark(e.id),
   ].join('');
   return `<button class="cell has-icon" data-act="open-expense" data-id="${esc(e.id)}">
-    ${photo ? `<img class="thumb" data-photo="${esc(photo)}" alt="">` : catIcon(e.cat)}
+    ${photo ? `<img class="thumb" data-photo="${esc(photo)}" alt="">` : cartIcon()}
     <span class="cell-main"><span class="cell-title clamp2">${esc(e.title)}</span><span class="cell-sub">${esc(memberName(e.paidBy))} · ${dateLabel(e.date)} ${extras}</span></span>
     <span class="cell-amount">${eur(e.amount)}${m ? `<small>${mine ? `dein Anteil ${eur(mine)}` : 'nicht beteiligt'}</small>` : ''}</span>${chevron()}</button>`;
+}
+/** Sprechblase mit Anzahl, blau bei ungelesenen Nachrichten. */
+function messageMark(id) {
+  const n = state.comments.reduce((sum, c) => sum + (c.expense === id), 0);
+  if (!n) return '';
+  const fresh = unread().find((t) => t.expense === id)?.list.length;
+  return `<span class="mark ${fresh ? 'new' : ''}" aria-label="${fresh ? `${fresh} neue ` : ''}${fresh === 1 || (!fresh && n === 1) ? 'Nachricht' : 'Nachrichten'}">${icon('bubble')}${fresh || n}</span>`;
+}
+/** Eine Unterhaltung mit ungelesenen Nachrichten: wer, wozu und was zuletzt. */
+function messageRow({ expense, list }) {
+  const last = list.at(-1);
+  return `<button class="cell message" data-act="open-expense" data-id="${esc(expense)}">${avatar(last.by)}
+    <span class="cell-main"><span class="cell-title">${esc(memberName(last.by))} zu „${esc(state.expenses.find((e) => e.id === expense)?.title)}“</span><span class="cell-sub">${esc(last.text)}</span></span>
+    ${list.length > 1 ? `<span class="count" aria-label="${list.length} neue Nachrichten">${list.length}</span>` : ''}${chevron()}</button>`;
+}
+function newMessages() {
+  const open = unread();
+  return open.length ? `<div class="section"><div class="section-head"><h2>Neue Nachrichten</h2></div><div class="list">${open.slice(0, 5).map(messageRow).join('')}</div></div>` : '';
 }
 function paymentRow(p) {
   const income = isIncome(p);
@@ -85,10 +104,10 @@ export const einstein = (text) => (prefs.einstein ? `<div class="einstein" data-
     <p>${esc(text)}</p><span class="visually-hidden" role="status"></span></div>` : '');
 /** Einstein wurde angetippt: Sprüche, Fakten und zwischendurch wieder der Satz, der hier zuerst stand. */
 export function talkToEinstein(el) {
-  const [first, ...more] = tellFacts({ expenses: expenses(), today: today(), memberName, categoryName: (id) => category(id).name });
+  const [first, ...more] = tellFacts({ expenses: expenses(), today: today(), memberName });
   talk(el, [first, el.dataset.text, ...more].filter(Boolean));
 }
-export const statsWords = (list, period, at, value) => tellStats({ expenses: list, period, at, today: today(), value, categoryName: (id) => category(id).name });
+export const statsWords = (list, period, at, value) => tellStats({ expenses: list, period, at, today: today(), value });
 function overviewWords(transfers, m) {
   const list = (from, other) => transfers.filter((t) => t[from] === m?.id).map((t) => ({ name: memberName(t[other]), amount: t.amount }));
   const month = monthOf(today());
@@ -100,7 +119,6 @@ function overviewWords(transfers, m) {
 
 /** Teile für den Ring mit Name, Farbe und Zeichen. */
 export const personPart = (p) => ({ ...p, name: memberName(p.id), color: memberColor(p.id), badge: avatar(p.id, 's') });
-export const categoryPart = (p) => ({ ...p, name: category(p.id).name, color: category(p.id).color, badge: catIcon(p.id) });
 
 /**
  * Inhalt der Begrüßung: nur was andere eingetragen haben, seit man weg war, und was das am eigenen Stand ändert.
@@ -112,17 +130,19 @@ export function welcomeCard(note, sure = true) {
   if (!note) return { html: '<p class="hello-since">Schön, dass du da bist.</p>', story: {}, sure }; // erster Besuch auf diesem Gerät
   const { added, changed, removed } = findNews(allEntries(), note, state.uid);
   const rows = [...added, ...changed];
-  const summary = [added.length ? `${added.length} ${added.length === 1 ? 'neuer Eintrag' : 'neue Einträge'}` : '', changed.length ? `${changed.length} geändert` : '', removed ? `${removed} gelöscht` : ''].filter(Boolean).join(', ');
+  const threads = unread();
+  const written = threads.reduce((n, t) => n + t.list.length, 0);
+  const summary = [added.length ? `${added.length} ${added.length === 1 ? 'neuer Eintrag' : 'neue Einträge'}` : '', changed.length ? `${changed.length} geändert` : '', removed ? `${removed} gelöscht` : '', written ? `${written} ${written === 1 ? 'neue Nachricht' : 'neue Nachrichten'}` : ''].filter(Boolean).join(', ');
   const since = when(new Date(note.at), new Date());
   if (!summary) return { html: `<p class="hello-since">${sure ? `Seit ${since} hat sich nichts geändert.` : navigator.onLine ? 'Ich schaue noch nach, was neu ist …' : 'Kein Internet. Du siehst den Stand vom letzten Mal.'}</p>`, story: {}, sure };
 
   const spent = added.filter((x) => x.type === 'expense');
   const several = spent.length > 1;
   const shown = several ? 2 : 3;
+  const news = [...threads.map(messageRow), ...rows.map(entryRow)];
   const story = {
-    news: rows.slice(0, shown).map(entryRow).join('') + (rows.length > shown ? `<a class="cell more" href="#eintraege"><span class="cell-main link">und ${rows.length - shown} weitere</span></a>` : ''),
+    news: news.slice(0, shown).join('') + (news.length > shown ? `<a class="cell more" href="${rows.length ? '#eintraege' : '#uebersicht'}"><span class="cell-main link">und ${news.length - shown} weitere</span></a>` : ''),
     who: several ? slices(spent, (e) => e.paidBy).map(personPart) : [],
-    what: several ? fold(slices(spent, (e) => category(e.cat).id), 5, 'sonstiges').map(categoryPart).map((p) => ({ ...p, name: p.name.split(' & ')[0] })) : [],
   };
   return { story, sure, html: `<p class="hello-since">Seit ${since}: ${summary}</p>${storyHtml(story)}${standing(note.net)}` };
 }
@@ -165,6 +185,7 @@ export function overview() {
     ${einstein(overviewWords(transfers, m))}
     ${hero}
     ${dueCard()}
+    ${newMessages()}
     <div class="actions">
       <button class="btn primary" data-act="new-entry">${icon('plus')}Eintrag</button>
       <button class="btn" data-act="quick-scan">${icon('camera')}Bon scannen</button>
@@ -205,7 +226,8 @@ export function overview() {
 }
 
 /* ---------- Einträge ---------- */
-const KINDS = [['_exp', 'Nur Ausgaben'], ['_pay', 'Nur Geldübergaben'], ['_inc', 'Nur Geldeingänge']];
+const KINDS = [['expense', 'Nur Ausgaben'], ['transfer', 'Nur Geldübergaben'], ['income', 'Nur Geldeingänge']];
+const kindOf = (x) => (x.type === 'expense' ? 'expense' : isIncome(x) ? 'income' : 'transfer');
 export function entriesView(root) {
   const wait = placeholder('Einträge');
   if (wait) { root.innerHTML = wait; root.dataset.built = ''; return; }
@@ -221,11 +243,10 @@ export function entriesView(root) {
   }
   const f = state.filter;
   const months = [...new Set(allEntries().map((x) => monthOf(x.date)))];
-  const kind = KINDS.find(([k]) => k === f.cat)?.[1];
   $('#xFilters', root).innerHTML = [
-    f.cat || f.people.length || f.month || f.range || f.group ? `<button class="chip clear" data-act="clear-filter" aria-label="Filter zurücksetzen">${icon('x')}</button>` : '',
+    f.kind || f.people.length || f.month || f.range || f.group ? `<button class="chip clear" data-act="clear-filter" aria-label="Filter zurücksetzen">${icon('x')}</button>` : '',
     selectChip('fMonth', f.range ? rangeLabel(f) : f.month ? monthLabel(f.month) : 'Zeitraum', f.range ? 'range' : f.month, [['', 'Alle Monate'], ['range', 'Von – bis …'], ...months.map((k) => [k, monthLabel(k)])]),
-    selectChip('fCat', kind || (f.cat ? category(f.cat).name : 'Art'), f.cat, [['', 'Alle Arten'], ...KINDS, ...CATEGORIES.map((c) => [c.id, c.name])]),
+    selectChip('fKind', KINDS.find(([k]) => k === f.kind)?.[1] || 'Art', f.kind, [['', 'Alle Arten'], ...KINDS]),
     selectChip('fPerson', namesOf(f.people) || 'Person', f.people.join(), [['', 'Alle Personen'], ...(f.people.length > 1 ? [[f.people.join(), namesOf(f.people)]] : []), ...state.members.map((x) => [x.id, x.name])]),
     state.groups.length ? selectChip('fGroup', f.group ? groupName(f.group) : 'Anlass', f.group, [['', 'Alle Anlässe'], ...state.groups.map((g) => [g.id, g.name])]) : '',
   ].join('');
@@ -239,10 +260,9 @@ export function drawEntryList() {
   const f = state.filter;
   const q = f.q.trim().toLowerCase();
   const isExp = (x) => x.type === 'expense';
-  const matchesKind = (x) => !f.cat || (f.cat === '_exp' ? isExp(x) : f.cat === '_pay' ? !isExp(x) && !isIncome(x) : f.cat === '_inc' ? !isExp(x) && isIncome(x) : isExp(x) && x.cat === f.cat);
   const matchesPerson = (x) => !f.people.length || f.people.some((id) => [x.paidBy, x.from, x.to].includes(id) || x.shares?.[id] > 0);
-  const text = (x) => [x.title, x.notes, x.note, isExp(x) ? category(x.cat).name : paymentTitle(x), memberName(x.paidBy || x.from), ...(x.items || []).map((i) => i.name)].join(' ').toLowerCase();
-  const rows = allEntries().filter((x) => matchesKind(x) && matchesPerson(x) && (!f.month || monthOf(x.date) === f.month) && (!f.range || ((!f.from || x.date >= f.from) && (!f.to || x.date <= f.to))) && (!f.group || x.group === f.group) && (!q || text(x).includes(q)));
+  const text = (x) => [x.title, x.notes, x.note, isExp(x) ? '' : paymentTitle(x), memberName(x.paidBy || x.from), ...(x.items || []).map((i) => i.name)].join(' ').toLowerCase();
+  const rows = allEntries().filter((x) => (!f.kind || kindOf(x) === f.kind) && matchesPerson(x) && (!f.month || monthOf(x.date) === f.month) && (!f.range || ((!f.from || x.date >= f.from) && (!f.to || x.date <= f.to))) && (!f.group || x.group === f.group) && (!q || text(x).includes(q)));
   const byMonth = new Map();
   for (const r of rows) byMonth.set(monthOf(r.date), [...(byMonth.get(monthOf(r.date)) || []), r]);
   const spentAll = expenses();
@@ -258,7 +278,7 @@ export function drawEntryList() {
       <div class="list">${list.map(entryRow).join('')}</div>
     </div>`;
   }).join('')
-    : `<div class="section"><div class="list">${q || f.cat || f.people.length || f.month || f.range || f.group ? emptyState('search', 'Nichts gefunden', 'Versuch es mit einem anderen Suchwort oder Filter.') : emptyState('doc', 'Noch keine Einträge', 'Tippe oben rechts auf das Plus.')}</div></div>`);
+    : `<div class="section"><div class="list">${q || f.kind || f.people.length || f.month || f.range || f.group ? emptyState('search', 'Nichts gefunden', 'Versuch es mit einem anderen Suchwort oder Filter.') : emptyState('doc', 'Noch keine Einträge', 'Tippe oben rechts auf das Plus.')}</div></div>`);
 }
 function rangeSum(list) {
   const m = me();

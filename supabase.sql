@@ -24,16 +24,19 @@ create table if not exists public.memberships (
 );
 create index if not exists memberships_user_idx on public.memberships(user_id);
 
--- Alle Einträge der App (Mitglieder, Gruppen, Ausgaben, Zahlungen) als JSON-Dokumente
+-- Alle Einträge der App (Mitglieder, Gruppen, Ausgaben, Zahlungen, Nachrichten zu Ausgaben) als JSON-Dokumente
 create table if not exists public.docs (
   household_id uuid not null references public.households(id) on delete cascade,
-  col          text not null check (col in ('members','groups','expenses','payments')),
+  col          text not null check (col in ('members','groups','expenses','payments','comments')),
   id           text not null check (char_length(id) between 1 and 100),
   data         jsonb not null check (pg_column_size(data) < 262144),
   updated_at   timestamptz not null default now(),
   updated_by   uuid default auth.uid(),
   primary key (household_id, col, id)
 );
+
+alter table public.docs drop constraint if exists docs_col_check; -- ältere Installationen kannten noch keine Nachrichten
+alter table public.docs add constraint docs_col_check check (col in ('members','groups','expenses','payments','comments'));
 
 -- Hilfsfunktion: ist die angemeldete Person Mitglied dieser Familie?
 create or replace function public.is_member(h uuid)
@@ -233,6 +236,29 @@ end $$;
 drop trigger if exists protect_members on public.docs;
 create trigger protect_members before insert or update or delete on public.docs
   for each row execute function public.protect_members();
+
+-- Nachrichten zu einer Ausgabe (col = 'comments'): Alle lesen mit, aber niemand schreibt oder löscht im Namen anderer.
+create or replace function public.protect_comments()
+returns trigger language plpgsql set search_path = public as $$
+declare x public.docs := case when tg_op = 'DELETE' then old else new end;
+begin
+  if current_user <> 'authenticated' or x.col <> 'comments' then return x; end if;
+  -- Dasselbe noch einmal schicken ist erlaubt: Bei schlechtem Netz weiß die App nicht, ob es angekommen ist
+  if tg_op = 'UPDATE' and new.data is distinct from old.data then
+    raise exception 'Nachrichten lassen sich nicht ändern' using errcode = '42501';
+  end if;
+  if not exists (select 1 from public.docs where household_id = x.household_id and col = 'members'
+      and id = x.data->>'by' and data->>'userId' = auth.uid()::text) then
+    raise exception 'Nur eigene Nachrichten' using errcode = '42501';
+  end if;
+  if tg_op <> 'DELETE' and char_length(coalesce(x.data->>'text', '')) not between 1 and 500 then
+    raise exception 'Nachricht ist leer oder zu lang' using errcode = '22023';
+  end if;
+  return x;
+end $$;
+drop trigger if exists protect_comments on public.docs;
+create trigger protect_comments before insert or update or delete on public.docs
+  for each row execute function public.protect_comments();
 
 -- Das Profil gehört zum Konto, nicht zur Gruppe: Es bleibt, auch wenn man in keiner Gruppe ist.
 -- In den Gruppen steht nur eine Kopie davon (docs, col = 'members'), damit die anderen es sehen.
@@ -557,12 +583,15 @@ end $$;
 revoke all on function public.make_backup() from public, anon, authenticated;
 revoke all on function public.restore_entries(uuid, timestamptz, text[]) from public, anon, authenticated;
 
--- Gelöschte Gruppen nach 7 Tagen endgültig löschen. Fotos kann nur die Funktion cleanup löschen, darum ruft
+-- Nachts aufräumen: Nachrichten ohne Ausgabe und gelöschte Gruppen nach 7 Tagen. Fotos kann nur die Funktion cleanup löschen, darum ruft
 -- die Datenbank sie auf, aber nur, wenn etwas fällig ist. Einmal einrichten, mit der eigenen Projekt-Adresse:
 --   select public.schedule_cleanup('https://DEIN-PROJEKT.supabase.co');
 create or replace function public.call_cleanup()
 returns void language plpgsql security definer set search_path = public as $$
 begin
+  -- Nachrichten zu gelöschten Ausgaben; ein Tag Abstand, damit „Rückgängig“ sie noch vorfindet
+  delete from public.docs c where c.col = 'comments' and c.updated_at < now() - interval '1 day'
+    and not exists (select 1 from public.docs e where (e.household_id, e.col, e.id) = (c.household_id, 'expenses', c.data->>'expense'));
   if not exists (select 1 from public.households where delete_after < now()) then return; end if;
   perform net.http_post(url := value->>'url', body := '{}'::jsonb, timeout_milliseconds := 60000,
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-cleanup-key', value->>'key')) from public.app_secrets where name = 'cleanup';

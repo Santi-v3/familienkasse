@@ -1,11 +1,11 @@
-/* Rückblick in der Begrüßung: Was ist neu, seit man weg war? Bei mehreren neuen Ausgaben auch: von wem und wofür. */
+/* Rückblick in der Begrüßung: Was ist neu, seit man weg war? Bei mehreren neuen Ausgaben auch: von wem. */
 import { $, $$, esc, eurRound } from './util.js';
 import { ringHtml, spinRing, stopRing } from './ring.js';
 
-const TABS = { news: 'Neu', who: 'Wer', what: 'Wofür' };
+const TABS = { news: 'Neu', who: 'Wer' };
 const topics = (data) => Object.keys(TABS).filter((k) => data[k]?.length);
 
-/** @param {{ news: string, who: object[], what: object[] }} data  news ist fertiges HTML; Teile mit Name, Farbe und Zeichen (badge) */
+/** @param {{ news: string, who: object[] }} data  news ist fertiges HTML; Teile mit Name, Farbe und Zeichen (badge) */
 export function storyHtml(data) {
   const tabs = topics(data);
   if (!tabs.length) return '';

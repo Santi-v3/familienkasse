@@ -19,6 +19,7 @@ function shiftToToday(seed) {
       if (x.date > now) delete seed[col][id];
     }
   }
+  for (const c of Object.values(seed.comments)) c.createdAt = addMonths(c.createdAt.slice(0, 7), months) + c.createdAt.slice(7);
   return seed;
 }
 /**

@@ -8,26 +8,25 @@ import { QUIPS, quipper } from '../js/einstein.js';
 import { HELP, findHelp } from '../js/help.js';
 
 const people = [{ id: 'm', name: 'Mama', active: true }, { id: 'p', name: 'Papa', active: true }, { id: 'e', name: 'Emil', active: true }];
-const spent = (id, date, title, cat, amount, paidBy, shares, more = {}) => ({ id, date, title, cat, amount, paidBy, shares, createdAt: `${date}T10:00:00Z`, ...more });
+const spent = (id, date, title, amount, paidBy, shares, more = {}) => ({ id, date, title, amount, paidBy, shares, createdAt: `${date}T10:00:00Z`, ...more });
 const expenses = [
-  spent('1', '2026-10-05', 'Rewe', 'lebensmittel', 6000, 'm', { m: 3000, p: 3000 }),
-  spent('2', '2026-11-03', 'Edeka', 'lebensmittel', 4000, 'p', { m: 2000, p: 2000 }, { items: [{ name: 'Sekt', price: 899 }, { name: 'Brot', price: 3101 }] }),
-  spent('3', '2026-11-20', 'Tanken', 'mobilitaet', 7000, 'p', { m: 3500, p: 3500 }, { notes: 'Fahrt zu Oma' }),
-  spent('4', '2026-12-02', 'Weihnachtsbaum', 'geschenke', 3000, 'm', { m: 1000, p: 1000, e: 1000 }, { group: 'w' }),
+  spent('1', '2026-10-05', 'Rewe', 6000, 'm', { m: 3000, p: 3000 }),
+  spent('2', '2026-11-03', 'Edeka', 4000, 'p', { m: 2000, p: 2000 }, { items: [{ name: 'Sekt', price: 899 }, { name: 'Brot', price: 3101 }] }),
+  spent('3', '2026-11-20', 'Tanken', 7000, 'p', { m: 3500, p: 3500 }, { notes: 'Fahrt zu Oma' }),
+  spent('4', '2026-12-02', 'Weihnachtsbaum', 3000, 'm', { m: 1000, p: 1000, e: 1000 }, { group: 'w' }),
 ];
 const book = {
   today: '2026-12-23', me: 'm', group: 'Familie', people, occasions: [{ id: 'w', name: 'Weihnachten' }], expenses, simplify: false,
   payments: [{ id: 'z', kind: 'transfer', from: 'p', to: 'm', amount: 500, date: '2026-10-20', note: 'bar', createdAt: '2026-10-20T10:00:00Z' }],
-  series: [{ id: 's', title: 'Internet', amount: 3999, date: '2026-01-03', cat: 'wohnen', paidBy: 'p', shares: { m: 2000, p: 1999 }, repeat: 'monthly' }],
+  series: [{ id: 's', title: 'Internet', amount: 3999, date: '2026-01-03', paidBy: 'p', shares: { m: 2000, p: 1999 }, repeat: 'monthly' }],
 };
 const see = (name, args) => JSON.parse(lookup(book, name, args));
 
 test('Nachschlagen: Ausgaben mit Filtern, Summen und Personen', () => {
   const nov = see('ausgaben', { von: '2026-11-01', bis: '2026-11-30' });
   assert.equal(nov.summe, '110,00 €');
-  assert.deepEqual(nov.nach_kategorie, { 'Auto & Mobilität': '70,00 €', Lebensmittel: '40,00 €' });
   assert.deepEqual(nov.nach_person.Mama, { eigener_anteil: '55,00 €', bezahlt_an_der_kasse: '0,00 €' });
-  assert.equal(see('ausgaben', { kategorien: ['Lebensmittel'] }).schnitt_pro_monat, '50,00 €');
+  assert.equal(see('ausgaben', { bis: '2026-11-30' }).schnitt_pro_monat, '85,00 €');
   assert.equal(see('ausgaben', { bezahlt_von: 'papa' }).anzahl, 2);
   assert.equal(see('ausgaben', { beteiligt: 'Emil' }).anzahl, 1);
   assert.equal(see('ausgaben', { anlass: 'weihnachten' }).summe, '30,00 €');
@@ -58,7 +57,6 @@ test('Nachschlagen: Schulden, Abrechnung, Zahlungen und Daueraufträge', () => {
 });
 
 test('Nachschlagen: Unsinn von der KI ergibt eine Erklärung, keinen Absturz', () => {
-  assert.match(see('ausgaben', { kategorien: ['Raumfahrt'] }).fehler, /gibt es nicht\. Es gibt: Lebensmittel/);
   assert.match(see('ausgaben', { bezahlt_von: 'Oma' }).fehler, /Mama, Papa, Emil/);
   assert.match(see('ausgaben', { von: '5. Dezember' }).fehler, /JJJJ-MM-TT/);
   assert.match(see('loeschen', {}).fehler, /gibt es nicht/);
@@ -111,7 +109,7 @@ test('Antworten ohne KI: sagen dazu, was gezählt wurde', () => {
   const says = (q) => answer(q, book);
   assert.equal(says('Wie viel schulde ich Papa?'), 'Du schuldest Papa 20,00 €.');
   assert.equal(says('Schuldet Emil Papa etwas?'), 'Zwischen Papa und Emil ist gerade nichts offen.');
-  assert.equal(says('Wie viel haben wir im November für Lebensmittel ausgegeben?'), 'Im November 2026 habt ihr für Lebensmittel 40,00 € ausgegeben (1 Ausgabe).');
+  assert.equal(says('Wie viel haben wir im November für Lebensmittel ausgegeben?'), 'Im November 2026 habt ihr 110,00 € ausgegeben (2 Ausgaben).');
   assert.equal(says('Was habe ich letzten Monat ausgegeben?'), 'Im November 2026 ist dein Anteil 55,00 € (2 Ausgaben). Zusammen waren es 110,00 €.');
   assert.equal(says('Wie viel hat Papa im November bezahlt?'), 'Im November 2026 hat Papa 110,00 € an der Kasse bezahlt (2 Ausgaben).');
   assert.equal(says('Wie viel hat der Sekt gekostet?'), 'Bisher insgesamt habt ihr für „Sekt“ 8,99 € ausgegeben (1 Ausgabe).');
@@ -151,7 +149,7 @@ const talk = (replies, question = 'Was kostete Essen im November?') => {
 };
 
 test('Gespräch: Die KI schlägt nach und antwortet mit Beträgen aus der Kasse', async () => {
-  const { result, sent } = await talk([call('ausgaben', { von: '2026-11-01', bis: '2026-11-30', kategorien: ['Lebensmittel'] }), { message: { content: 'Im November waren es **40,00 €**.' } }]);
+  const { result, sent } = await talk([call('ausgaben', { von: '2026-11-01', bis: '2026-11-30', suche: 'Edeka' }), { message: { content: 'Im November waren es **40,00 €**.' } }]);
   assert.deepEqual(result, { text: 'Im November waren es 40,00 €.', unsure: [] });
   assert.deepEqual(sent[1].messages.map((m) => m.role), ['user', 'assistant', 'tool']);
   assert.match(sent[1].messages[2].content, /"summe":"40,00 €"/);
@@ -193,7 +191,7 @@ test('App-Hilfe: findet das Richtige, und jede Bezeichnung steht so in der App',
 });
 
 test('Einstein kennt den teuersten Monat über alle Monate, nicht nur die letzten zwei', () => {
-  const e = (date, amount) => ({ id: date, title: 'x', category: 'sonstiges', date, amount, paidBy: book.me, shares: { [book.me]: amount } });
+  const e = (date, amount) => ({ id: date, title: 'x', date, amount, paidBy: book.me, shares: { [book.me]: amount } });
   const b = { ...book, today: '2026-12-23', payments: [], expenses: [e('2026-08-10', 147257), e('2026-11-10', 50309), e('2026-12-10', 65944)] };
   assert.match(briefing(b), /Am meisten von allen: August 2026: 1\.472,57\s€/);
   assert.match(JSON.parse(lookup(b, 'ausgaben', {})).teuerster_monat, /^August 2026/);

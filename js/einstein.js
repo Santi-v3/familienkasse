@@ -12,11 +12,6 @@ export const about = (cents) => (Math.abs(cents) >= 2000
   ? `${String(Math.round(Math.abs(cents) / 100)).replace(/\B(?=(\d{3})+$)/g, '.')} €`
   : `${(Math.abs(cents) / 100).toFixed(2).replace('.', ',')} €`);
 const sum = (list, value) => list.reduce((s, e) => s + value(e), 0);
-const byCategory = (list, value) => {
-  const map = {};
-  for (const e of list) map[e.cat] = (map[e.cat] || 0) + value(e);
-  return Object.entries(map).sort((a, b) => b[1] - a[1]);
-};
 
 /** Vergleich in Worten; unter 5 % oder 5 € gilt als gleich. */
 const isSame = (now, before) => Math.abs(now - before) < Math.max(500, before * 0.05);
@@ -28,19 +23,18 @@ function compare(now, before, label) {
 /**
  * Erzählt die Statistik.
  * @param {{ expenses: object[], period: 'month'|'year'|'all', at: string, today: string,
- *           value: (e: object) => number, categoryName: (id: string) => string }} o
+ *           value: (e: object) => number }} o
  *   expenses: alle Ausgaben (schon nach Person und Anlass gefiltert), at: Monat JJJJ-MM
  */
-export function tellStats({ expenses, period, at, today, value, categoryName }) {
+export function tellStats({ expenses, period, at, today, value }) {
   const all = expenses.filter((e) => value(e) > 0);
   const key = period === 'year' ? at.slice(0, 4) : at;
   const list = period === 'all' ? all : all.filter((e) => e.date.startsWith(key));
   const total = sum(list, value);
   if (!total) return 'Hier wurde nichts eingetragen. Nicht mal Leckerlis!';
 
-  const cats = byCategory(list, value);
-  const [topCat, topSum] = cats[0];
-  const top = cats.length > 1 ? `Am meisten ging für „${categoryName(topCat)}“ weg: ${about(topSum)}.` : `Alles davon war „${categoryName(topCat)}“.`;
+  const biggest = list.reduce((a, b) => (value(b) > value(a) ? b : a));
+  const top = list.length > 1 ? `Der größte Posten war „${biggest.title}“ mit ${about(value(biggest))}.` : `Das war „${biggest.title}“.`;
 
   if (period === 'month') {
     const running = at === monthOf(today);
@@ -52,11 +46,7 @@ export function tellStats({ expenses, period, at, today, value, categoryName }) 
     const start = running ? `Bis heute sind es ${about(total)}.` : `Im ${month(at)} waren es ${about(total)}.`;
     if (!prev) return `${start} ${top}`;
     const words = compare(total, prev, running ? `bis zum ${day}. ${month(before)}` : `im ${month(before)}`);
-    // Was hat sich am stärksten verteuert?
-    const old = Object.fromEntries(byCategory(prevList, value));
-    const [cat, more] = cats.map(([id, v]) => [id, v - (old[id] || 0)]).sort((a, b) => b[1] - a[1])[0];
-    const why = total > prev && !isSame(total, prev) && more >= 2000 ? `Vor allem „${categoryName(cat)}“ ist gestiegen, um ${about(more)}.` : top;
-    return `${start} ${words} ${why}`;
+    return `${start} ${words} ${top}`;
   }
 
   const perMonth = {};
@@ -142,22 +132,23 @@ export function talker(random = Math.random) {
 }
 /**
  * Kleine Fakten zum letzten Monat, in dem etwas eingetragen wurde.
- * @param {{ expenses: object[], today: string, memberName: (id: string) => string, categoryName: (id: string) => string }} o
+ * @param {{ expenses: object[], today: string, memberName: (id: string) => string }} o
  */
-export function tellFacts({ expenses, today, memberName, categoryName }) {
+export function tellFacts({ expenses, today, memberName }) {
   const ym = expenses.map((e) => monthOf(e.date)).filter((k) => k <= monthOf(today)).sort().pop();
   if (!ym) return [];
   const list = expenses.filter((e) => monthOf(e.date) === ym);
   const amount = (e) => e.amount;
   const total = sum(list, amount);
   const biggest = [...list].sort((a, b) => b.amount - a.amount)[0];
-  const payers = byCategory(list.map((e) => ({ cat: e.paidBy, amount: e.amount })), amount);
-  const [cat, spent] = byCategory(list, amount)[0];
+  const paid = {};
+  for (const e of list) paid[e.paidBy] = (paid[e.paidBy] || 0) + e.amount;
+  const payers = Object.entries(paid).sort((a, b) => b[1] - a[1]);
   return [
     payers.length > 1 && payers[0][1] > payers[1][1] ? `Im ${month(ym)} hat ${memberName(payers[0][0])} am meisten bezahlt: ${about(payers[0][1])}.` : '',
     total >= 1500 ? `Im ${month(ym)} habt ihr ${about(total)} ausgegeben. Dafür gäbe es ${String(Math.floor(total / 150)).replace(/\B(?=(\d{3})+$)/g, '.')} Würstchen. Ich sag’s nur.` : '',
     list.length > 1 ? `Größte Ausgabe im ${month(ym)}: „${biggest.title}“ für ${about(biggest.amount)}.` : '',
-    cat === 'lebensmittel' ? `${about(spent)} für Lebensmittel im ${month(ym)}. Und wo sind meine Würstchen?` : `Für „${categoryName(cat)}“ ging im ${month(ym)} am meisten weg: ${about(spent)}.`,
+    list.length > 1 ? `${list.length} Ausgaben im ${month(ym)}, im Schnitt ${about(total / list.length)}. Und wo sind meine Würstchen?` : '',
   ].filter(Boolean);
 }
 

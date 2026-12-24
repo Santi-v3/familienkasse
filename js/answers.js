@@ -1,6 +1,6 @@
 /* Antworten ohne KI: für häufige Fragen, ohne Internet und wenn das Gratis-Kontingent aufgebraucht ist.
    Pures Modul mit festen Regeln. Sagt immer dazu, was es gezählt hat; ist die Frage unklar, lieber keine Antwort. */
-import { CATEGORIES, MONTHS, category, dayMonth, monthLabel, plain } from './util.js';
+import { MONTHS, dayMonth, monthLabel, plain } from './util.js';
 import { addMonths, dateIn, monthOf } from './series.js';
 import { LAST_DAY } from './settle.js';
 import { money, nameOf, openNow, owes, select, shift, standing, sum } from './lookup.js';
@@ -44,16 +44,10 @@ export function periodIn(question, today) {
   return null;
 }
 
-/** Wörter, an denen man eine Kategorie erkennt; die ersten Treffer zählen. */
-const TOPICS = [
-  ['restaurant', /essen gehen|essen gegangen|restaurant|lieferdienst|\bcafes?\b/], ['lebensmittel', /lebensmittel|\bessen\b|supermarkt|\beinkauf/],
-  ['haushalt', /\bhaushalt/], ['wohnen', /\bwohn|nebenkosten|\bmiete\b|\bstrom\b/], ['mobilitaet', /\bautos?\b|mobilitat|\btank|\bbenzin/], ['freizeit', /freizeit|\bkino\b/],
-  ['urlaub', /\burlaub|\breisen?\b/], ['gesundheit', /gesundheit|apotheke|\barzt/], ['kinder', /\bkinder\b|\bschule\b|\bkita\b/], ['geschenke', /geschenk/], ['sonstiges', /sonstiges/],
-];
 /** Wörter, die an der Antwort nichts ändern. Bleibt ein anderes übrig, ist es ein Suchwort, oder die Frage ist unklar. */
 const COMMON = new Set(`wie viel viele wieviel hoch was wer wen wem welche welcher welches wofur geld euro haben habt hat habe hast hatten hatte wir ich ihr er sie es uns euch mir mich du dir dich
   mein meine meinen meiner meinem unser unsere unseren unserer der die das den dem des ein eine einen einem einer in im am an auf fur von vom bei beim zu zum zur und ist sind war waren wurde wurden
-  ausgegeben ausgaben ausgabe gekostet kosten kostet kostete bezahlt gezahlt ausgelegt vorgestreckt summe anteil betrag einkauf einkaufe eintrag eintrage eingetragen gekauft alles alle insgesamt bisher uberhaupt jemals gesamt zusammen
+  ausgegeben ausgaben ausgabe gekostet kosten kostet kostete bezahlt gezahlt ausgelegt vorgestreckt summe anteil betrag einkauf einkaufe einkaufen lebensmittel lebensmitteln essen supermarkt eintrag eintrage eingetragen gekauft alles alle insgesamt bisher uberhaupt jemals gesamt zusammen
   monat monats monate monaten woche wochen tag tage tagen jahr jahre jahres dieser diesen dieses diese letzte letzten letzter letztes vorige vorigen voriges vergangene vergangenen vergangenes aktuellen seit ab vor
   heute gestern vorgestern eigentlich denn schon noch so bitte mal ging gingen drauf raus gerade aktuell etwa ungefahr durchschnitt schnitt durchschnittlich einstein sag zeig zeige nenne gib
   teuerste teuersten teuerster teuer grosste grossten hochste hochsten meisten neueste neuesten neue neuen neues neu zuletzt person personen jeder jede ${MONTHS.map(plain).join(' ')} ${Object.keys(NUMBERS).join(' ')}`.split(/\s+/));
@@ -62,8 +56,8 @@ const tokens = (text) => plain(text).split(/[^a-z0-9]+/).filter(Boolean);
 const mentioned = (words, book) => book.people.filter((p) => { const parts = tokens(p.name); const [first] = parts; return first && (words.includes(first) || words.includes(`${first}s`)) && (parts.length === 1 || book.people.filter((o) => tokens(o.name)[0] === first).length === 1 || parts.every((x) => words.includes(x))); });
 
 /**
- * Wonach wird gefragt? Kategorie, Anlass, Person und Suchwort aus der Frage.
- * @returns {{ person?: string, cats?: string[], occasion?: string, search?: string, about: string }|null} null: nicht sicher verstanden
+ * Wonach wird gefragt? Anlass, Person und Suchwort aus der Frage.
+ * @returns {{ person?: string, occasion?: string, search?: string, about: string }|null} null: nicht sicher verstanden
  */
 function scopeOf(question, book) {
   let q = plain(question);
@@ -72,15 +66,13 @@ function scopeOf(question, book) {
   const person = people[0]?.id || (/\b(ich|mir|mich|mein\w*)\b/.test(q) ? book.me : null);
   const occasion = book.occasions.find((o) => q.includes(plain(o.name)));
   if (occasion) q = q.replace(plain(occasion.name), ' ');
-  const cat = CATEGORIES.find((c) => q.includes(plain(c.name)))?.id || TOPICS.find(([, re]) => re.test(q))?.[0];
-  if (cat) { q = q.replace(plain(category(cat).name), ' '); for (const [id, re] of TOPICS) if (id === cat) q = q.replace(new RegExp(`${re.source}[a-z]*`, 'g'), ' '); }
   const names = new Set(people.flatMap((p) => tokens(p.name).flatMap((n) => [n, `${n}s`])));
   const rest = tokens(q).filter((w) => !COMMON.has(w) && !names.has(w) && !/^\d+$/.test(w));
   const search = rest.join(' ');
   // „für Edeka“ ist sicher ein Suchwort, ein anderes übriges Wort nur, wenn es so in der Kasse steht
   if (search && !(rest.length === 1 && new RegExp(`\\b(fur|bei|beim)( den| die| das| dem)? ${rest[0]}\\b`).test(q)) && !select(book, { search }).length) return null;
-  const about = [occasion && `„${occasion.name}“`, cat && category(cat).name, search && `„${question.split(/[^\p{L}\p{N}]+/u).filter((w) => rest.includes(plain(w))).join(' ')}“`].filter(Boolean);
-  return { person, occasion: occasion?.id, cats: cat ? [cat] : [], search, about: about.length ? `für ${about[0]}${about.length > 1 ? ` (${about.slice(1).join(', ')})` : ''}` : '' };
+  const about = [occasion && `„${occasion.name}“`, search && `„${question.split(/[^\p{L}\p{N}]+/u).filter((w) => rest.includes(plain(w))).join(' ')}“`].filter(Boolean);
+  return { person, occasion: occasion?.id, search, about: about.length ? `für ${about[0]}${about.length > 1 ? ` (${about.slice(1).join(', ')})` : ''}` : '' };
 }
 
 const list = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} und ${parts[parts.length - 1]}`);
@@ -106,9 +98,9 @@ function sayDebts(q, book) {
 function saySpent(question, q, book) {
   const scope = scopeOf(question, book);
   if (!scope) return null;
-  const { person, search, cats, occasion, about } = scope;
+  const { person, search, occasion, about } = scope;
   const period = periodIn(question, book.today) || (search || occasion || /\b(durchschnitt|schnitt)/.test(q) ? { from: '', to: book.today, label: 'bisher insgesamt' } : periodIn('diesen Monat', book.today));
-  const found = select(book, { from: period.from, to: period.to, cats, occasion, search });
+  const found = select(book, { from: period.from, to: period.to, occasion, search });
   const paid = person && /\b(bezahlt|gezahlt|ausgelegt|vorgestreckt)\b/.test(q);
   if (!found.length) return search ? `Zu ${about.replace('für ', '')} finde ich ${period.from ? period.label : 'bisher'} nichts.` : `${upper(period.label)} steht ${about ? `${about} ` : ''}nichts in der Kasse.`;
   const n = (k) => `${k} ${k === 1 ? 'Ausgabe' : 'Ausgaben'}`;
@@ -122,21 +114,14 @@ function saySpent(question, q, book) {
       : `${upper(period.label)} ${mine ? 'ist dein Anteil' : `ist der Anteil von ${who}`}${topic} ${money(total)} (${n(own.length)}). Zusammen waren es ${money(sum(found))}.`;
   }
   const total = sum(found);
-  const top = !cats.length && !search && !occasion ? topCategory(found) : '';
-  return `${upper(period.label)} habt ihr${topic} ${money(total)} ausgegeben (${n(found.length)}).${top}${search && found.length > 1 && found.length <= 4 ? `\n${found.map(line).join('\n')}` : ''}`;
-}
-function topCategory(found) {
-  const by = new Map();
-  for (const e of found) by.set(category(e.cat).name, (by.get(category(e.cat).name) || 0) + e.amount);
-  const [name, total] = [...by].sort((a, b) => b[1] - a[1])[0];
-  return by.size > 1 ? ` Am meisten ging für ${name} drauf: ${money(total)}.` : '';
+  return `${upper(period.label)} habt ihr${topic} ${money(total)} ausgegeben (${n(found.length)}).${search && found.length > 1 && found.length <= 4 ? `\n${found.map(line).join('\n')}` : ''}`;
 }
 function sayTop(question, book) {
   const scope = scopeOf(question, book);
   if (!scope) return null;
-  const { person, cats, search, occasion, about } = scope;
+  const { person, search, occasion, about } = scope;
   const period = periodIn(question, book.today) || periodIn('diesen Monat', book.today);
-  const found = select(book, { from: period.from, to: period.to, cats, occasion, search, person }).sort((a, b) => b.amount - a.amount).slice(0, 3);
+  const found = select(book, { from: period.from, to: period.to, occasion, search, person }).sort((a, b) => b.amount - a.amount).slice(0, 3);
   if (!found.length) return `${upper(period.label)} steht ${about ? `${about} ` : ''}nichts in der Kasse.`;
   return `Am teuersten war ${period.label}:\n${found.map(line).join('\n')}`;
 }
@@ -158,7 +143,7 @@ function sayWho(question, book) {
 }
 function saySeries(book) {
   const all = standing(book);
-  return all.length ? `Das trägt sich jeden Monat von selbst ein:\n${all.map((s) => `– ${s.title}: ${money(s.amount)}, am ${s.day}., ${s.who}`).join('\n')}` : 'Es gibt noch keine Daueraufträge. Beim Eintragen kannst du bei „Wiederholen“ „Jeden Monat“ wählen.';
+  return all.length ? `Das trägt sich jeden Monat von selbst ein:\n${all.map((s) => `– ${s.title}: ${money(s.amount)}, am ${s.day}., ${s.who}`).join('\n')}` : 'Es gibt noch keine Daueraufträge. Bei einer Geldübergabe oder einem Geldeingang kannst du bei „Wiederholen“ „Jeden Monat“ wählen.';
 }
 
 /** @param {string} question @param {import('./lookup.js').Book} book @returns {string|null} null, wenn die Regeln die Frage nicht sicher verstehen */

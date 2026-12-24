@@ -11,6 +11,7 @@ export const state = {
   groups: [],             // Anlässe wie „Urlaub 2027“ (heißen in der Datenbank groups)
   expenses: [],           // roh aus der Datenbank, inkl. verborgener Vorlagen
   payments: [],           // Geldübergaben und Geldeingänge
+  comments: [],           // Nachrichten zu Ausgaben, siehe thread.js
   loaded: new Set(),
   backend: null,          // Schnittstelle aus backend.js
   uid: null,
@@ -18,7 +19,7 @@ export const state = {
   isAdmin: false,         // blendet nur das Dashboard ein; die Zahlen schützt die Datenbank
   household: null,        // die geöffnete Gruppe
   view: 'uebersicht',
-  filter: { q: '', cat: '', people: [], group: '', month: '', range: false, from: '', to: '' }, // range: von–bis statt Monat
+  filter: { q: '', kind: '', people: [], group: '', month: '', range: false, from: '', to: '' }, // range: von–bis statt Monat
   stats: { period: 'month', at: '', people: [], group: '', from: '', to: '' }, // people leer: alle
 };
 

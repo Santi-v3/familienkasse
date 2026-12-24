@@ -4,22 +4,22 @@
  * Die Texterkennung selbst (OCR) macht Tesseract.js im Browser.
  */
 
-/** Bekannte Händler → Anzeigename und Kategorie. */
+/** Bekannte Händler → Anzeigename. Ohne Namen gilt, was oben auf dem Bon steht. */
 const CHAINS = [
-  [/\brewe\b/i, 'REWE', 'lebensmittel'], [/e ?d ?e ?k ?a\b/i, 'EDEKA', 'lebensmittel'], [/\blidl\b/i, 'Lidl', 'lebensmittel'],
-  [/\baldi\b/i, 'ALDI', 'lebensmittel'], [/\bnetto\b/i, 'Netto', 'lebensmittel'], [/\bpenny\b/i, 'PENNY', 'lebensmittel'],
-  [/kaufland/i, 'Kaufland', 'lebensmittel'], [/\bglobus\b/i, 'Globus', 'lebensmittel'], [/\bnorma\b/i, 'NORMA', 'lebensmittel'],
-  [/tegut/i, 'tegut', 'lebensmittel'], [/\bdenns\b|alnatura/i, 'Bio-Markt', 'lebensmittel'], [/b[äa]ckerei|backhaus/i, 'Bäckerei', 'lebensmittel'],
-  [/\bdm[- ]?drogerie|\bdm\b/i, 'dm', 'haushalt'], [/ro[sß]{1,2}mann/i, 'Rossmann', 'haushalt'], [/m[üu]ller drogerie/i, 'Müller', 'haushalt'],
-  [/\baral\b/i, 'Aral', 'mobilitaet'], [/\bshell\b/i, 'Shell', 'mobilitaet'], [/\besso\b/i, 'Esso', 'mobilitaet'], [/\bjet\b/i, 'JET', 'mobilitaet'],
-  [/tankstelle|diesel|super e10/i, 'Tankstelle', 'mobilitaet'], [/deutsche bahn|db fernverkehr/i, 'Deutsche Bahn', 'mobilitaet'],
-  [/ikea/i, 'IKEA', 'haushalt'], [/\bobi\b/i, 'OBI', 'haushalt'], [/bauhaus/i, 'BAUHAUS', 'haushalt'], [/hornbach/i, 'Hornbach', 'haushalt'],
-  [/\btoom\b/i, 'toom', 'haushalt'], [/media ?markt/i, 'MediaMarkt', 'haushalt'], [/\bsaturn\b/i, 'Saturn', 'haushalt'], [/\btedi\b/i, 'TEDi', 'haushalt'],
-  [/apotheke/i, 'Apotheke', 'gesundheit'],
-  [/mc ?donald/i, "McDonald's", 'restaurant'], [/burger king/i, 'Burger King', 'restaurant'],
-  [/restaurant|pizzeria|ristorante|gastst[äa]tte|gasthaus|gasthof|\bcaf[eé]\b|imbiss|trinkgeld/i, '', 'restaurant'],
-  [/kino|cinemaxx|\buci\b/i, 'Kino', 'freizeit'], [/thalia|hugendubel|buchhandlung/i, 'Buchhandlung', 'freizeit'],
-  [/smyths|toys|spielwaren/i, 'Spielwaren', 'kinder'],
+  [/\brewe\b/i, 'REWE'], [/e ?d ?e ?k ?a\b/i, 'EDEKA'], [/\blidl\b/i, 'Lidl'],
+  [/\baldi\b/i, 'ALDI'], [/\bnetto\b/i, 'Netto'], [/\bpenny\b/i, 'PENNY'],
+  [/kaufland/i, 'Kaufland'], [/\bglobus\b/i, 'Globus'], [/\bnorma\b/i, 'NORMA'],
+  [/tegut/i, 'tegut'], [/\bdenns\b|alnatura/i, 'Bio-Markt'], [/b[äa]ckerei|backhaus/i, 'Bäckerei'],
+  [/\bdm[- ]?drogerie|\bdm\b/i, 'dm'], [/ro[sß]{1,2}mann/i, 'Rossmann'], [/m[üu]ller drogerie/i, 'Müller'],
+  [/\baral\b/i, 'Aral'], [/\bshell\b/i, 'Shell'], [/\besso\b/i, 'Esso'], [/\bjet\b/i, 'JET'],
+  [/tankstelle|diesel|super e10/i, 'Tankstelle'], [/deutsche bahn|db fernverkehr/i, 'Deutsche Bahn'],
+  [/ikea/i, 'IKEA'], [/\bobi\b/i, 'OBI'], [/bauhaus/i, 'BAUHAUS'], [/hornbach/i, 'Hornbach'],
+  [/\btoom\b/i, 'toom'], [/media ?markt/i, 'MediaMarkt'], [/\bsaturn\b/i, 'Saturn'], [/\btedi\b/i, 'TEDi'],
+  [/apotheke/i, 'Apotheke'],
+  [/mc ?donald/i, "McDonald's"], [/burger king/i, 'Burger King'],
+  [/restaurant|pizzeria|ristorante|gastst[äa]tte|gasthaus|gasthof|\bcaf[eé]\b|imbiss|trinkgeld/i, ''],
+  [/kino|cinemaxx|\buci\b/i, 'Kino'], [/thalia|hugendubel|buchhandlung/i, 'Buchhandlung'],
+  [/smyths|toys|spielwaren/i, 'Spielwaren'],
 ];
 
 /** Preis am Zeilenende, z. B. "1,19 B", "12,50 €", "-0,25 A". Auch schlecht gelesen: "49, 02", "3/54 B", "1,878" (aus "1,87 B"). */
@@ -44,13 +44,13 @@ const priceOf = (line) => {
 function findShop(lines) {
   const head = lines.slice(0, 8).filter((l) => !priceOf(l) && !TAX_TABLE.test(l));
   const rest = lines.filter((l) => !TAX_TABLE.test(l) && !/\bnetto\b/i.test(l)).join('\n');
-  const [, name = '', category = 'sonstiges'] = CHAINS.find(([re]) => re.test(head.join('\n'))) || CHAINS.find(([re]) => re.test(rest)) || [];
+  const [, name = ''] = CHAINS.find(([re]) => re.test(head.join('\n'))) || CHAINS.find(([re]) => re.test(rest)) || [];
   // Unbekannter Laden: die erste sinnvolle Zeile ganz oben. Kommen gleich Artikel, ist der Kopf abgerissen.
   const top = lines.slice(0, 6);
   const items = top.findIndex((l) => priceOf(l));
   const candidate = name || (items >= 0 && items < 2) ? '' : top.slice(0, items < 0 ? 6 : items).find((l) => /\p{L}{4}/u.test(l) && (l.match(/\d/g) || []).length < 4
     && !/(stra(ss|ß)e|str\.|tel|www|http|@|bon|kasse|filiale|ust|steuer)/i.test(l));
-  return { name: name || (candidate || '').replace(/[^\p{L}\p{N}&.' -]/gu, '').trim().slice(0, 60), category };
+  return name || (candidate || '').replace(/[^\p{L}\p{N}&.' -]/gu, '').trim().slice(0, 60);
 }
 
 /** 21.12.26, 21.12.2026, 21/12/2026, auch "01:.12:2026". Ein Datum in der Zukunft oder vor über einem Jahr ist falsch gelesen. */
@@ -98,14 +98,13 @@ export function bestReading(readings) {
 
 /**
  * @param {string} text  OCR-Ergebnis
- * @returns {{ haendler: string, datum: string|null, summe: number, stand: 'sicher'|'unsicher'|'geschaetzt', kategorie: string,
+ * @returns {{ haendler: string, datum: string|null, summe: number, stand: 'sicher'|'unsicher'|'geschaetzt',
  *             positionen: { name: string, preis: number }[], hinweis: string } | { fehler: string }}
  *          Beträge in Euro (Zahl), Datum als JJJJ-MM-TT. stand: Wie verlässlich ist die Summe? „geschaetzt“ heißt:
  *          Sie war nicht lesbar und ist aus den lesbaren Artikeln zusammengerechnet.
  */
 export function parseReceipt(text, today = new Date()) {
   const lines = text.split(/\r?\n/).map((l) => l.replace(/\s+/g, ' ').trim()).filter((l) => l.length > 1);
-  const shop = findShop(lines);
 
   // Artikel: Zeilen mit Preis vor der Summe
   const end = lines.findIndex((l) => TOTAL_KEYS.some((k) => k.test(l)));
@@ -123,8 +122,7 @@ export function parseReceipt(text, today = new Date()) {
   if (/\bbar\b/i.test(text) && !/barcode/i.test(text)) hinweis = 'Bar bezahlt';
   else if (/(girocard|ec[- ]?karte|kartenzahlung|visa|mastercard|maestro|kontaktlos)/i.test(text)) hinweis = 'Mit Karte bezahlt';
   return {
-    haendler: shop.name, datum: findDate(text, today), summe: total / 100, stand: state,
-    kategorie: shop.category === 'sonstiges' && items.length >= 4 ? 'lebensmittel' : shop.category,
+    haendler: findShop(lines), datum: findDate(text, today), summe: total / 100, stand: state,
     positionen: items.map((i) => ({ name: i.name, preis: i.cents / 100 })), hinweis,
   };
 }

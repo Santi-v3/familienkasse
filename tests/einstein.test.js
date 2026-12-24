@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { about, greeting, findNews, remember, SAYINGS, talker, tellFacts, tellOverview, tellStats, when } from '../js/einstein.js';
 
-const names = { food: 'Lebensmittel', out: 'Restaurant' };
-const e = (date, amount, cat = 'food') => ({ date, amount, cat });
-const tell = (expenses, o = {}) => tellStats({ expenses, period: 'month', at: '2026-12', today: '2026-12-10', value: (x) => x.amount, categoryName: (id) => names[id], ...o });
+const e = (date, amount, title = 'Rewe') => ({ date, amount, title });
+const tell = (expenses, o = {}) => tellStats({ expenses, period: 'month', at: '2026-12', today: '2026-12-10', value: (x) => x.amount, ...o });
 
 test('Beträge: große gerundet, kleine genau', () => {
   assert.equal(about(123456), '1.235 €');
@@ -16,20 +15,20 @@ test('laufender Monat wird nur mit denselben Tagen des Vormonats verglichen', ()
   assert.match(t, /^Bis heute sind es 100 €\. Das sind 100 € weniger als bis zum 10\. November\. Schnurr!/);
 });
 
-test('teurer: nennt die Kategorie, die am stärksten gestiegen ist', () => {
-  const t = tell([e('2026-12-02', 30000), e('2026-12-03', 15000, 'out'), e('2026-11-02', 29000), e('2026-11-03', 2000, 'out')]);
+test('teurer: Unterschied und größter Posten', () => {
+  const t = tell([e('2026-12-02', 15000), e('2026-12-03', 30000, 'Festessen'), e('2026-11-02', 31000)]);
   assert.match(t, /140 € mehr/);
-  assert.match(t, /Vor allem „Restaurant“ ist gestiegen, um 130 €\.$/);
+  assert.match(t, /Der größte Posten war „Festessen“ mit 300 €\.$/);
 });
 
 test('abgeschlossener Monat: ganzer Vormonat; kleine Unterschiede sind gleich', () => {
   const t = tell([e('2026-10-05', 50000), e('2026-11-25', 50400)], { at: '2026-11' });
-  assert.match(t, /^Im November waren es 504 €\. Das ist etwa so viel wie im Oktober\. Alles davon war „Lebensmittel“\.$/);
+  assert.match(t, /^Im November waren es 504 €\. Das ist etwa so viel wie im Oktober\. Das war „Rewe“\.$/);
 });
 
 test('Jahr: Schnitt und teuerster Monat; leer: kein Absturz', () => {
-  const list = [e('2026-01-05', 10000), e('2026-02-05', 30000, 'out')];
-  assert.equal(tell(list, { period: 'year' }), '2026 sind es 400 €, im Schnitt 200 € pro Monat. Am teuersten war der Februar mit 300 €. Am meisten ging für „Restaurant“ weg: 300 €.');
+  const list = [e('2026-01-05', 10000), e('2026-02-05', 30000, 'Edeka')];
+  assert.equal(tell(list, { period: 'year' }), '2026 sind es 400 €, im Schnitt 200 € pro Monat. Am teuersten war der Februar mit 300 €. Der größte Posten war „Edeka“ mit 300 €.');
   assert.match(tell([], { period: 'all' }), /nichts eingetragen/);
 });
 
@@ -80,13 +79,13 @@ test('Antippen: Spruch und Fakt im Wechsel, kein Spruch doppelt, bevor alle dran
 });
 
 test('Fakten stimmen und fehlen ohne Ausgaben', () => {
-  const o = { today: '2026-12-10', memberName: (id) => id, categoryName: (id) => names[id] };
+  const o = { today: '2026-12-10', memberName: (id) => id };
   assert.deepEqual(tellFacts({ ...o, expenses: [] }), []);
-  const list = [{ ...e('2026-12-01', 30000), paidBy: 'Mama', title: 'Edeka' }, { ...e('2026-12-02', 15000, 'out'), paidBy: 'Papa', title: 'Pizza' }, { ...e('2027-01-01', 99900), paidBy: 'Papa', title: 'Zukunft' }];
+  const list = [{ ...e('2026-12-01', 30000), paidBy: 'Mama', title: 'Edeka' }, { ...e('2026-12-02', 15000), paidBy: 'Papa', title: 'Pizza' }, { ...e('2027-01-01', 99900), paidBy: 'Papa', title: 'Zukunft' }];
   assert.deepEqual(tellFacts({ ...o, expenses: list }), [
     'Im Dezember hat Mama am meisten bezahlt: 300 €.',
     'Im Dezember habt ihr 450 € ausgegeben. Dafür gäbe es 300 Würstchen. Ich sag’s nur.',
     'Größte Ausgabe im Dezember: „Edeka“ für 300 €.',
-    'Für „Lebensmittel“ ging im Dezember am meisten weg: 300 €.',
+    '2 Ausgaben im Dezember, im Schnitt 225 €. Und wo sind meine Würstchen?',
   ]);
 });

@@ -11,7 +11,7 @@ const TAX = 'MwSt Netto Steuer Brutto\nB 7% 11,25 0,75 12,00';
 test('„Netto“ in der Steuertabelle ist nicht der Laden', () => {
   assert.equal(read(`Bäckerei Merzenich\nSülzburgstr. 40\n8x Brötchen 4,40 B\nSumme EUR 4,40\nBar EUR 4,40\n${TAX}\n04.10.26 09:08`).haendler, 'Bäckerei');
   assert.equal(read(`PENNY Markt\nBarbarossaplatz 4\nSalami 2,49 B\nSUMME EUR 2,49\n${TAX}`).haendler, 'PENNY');
-  assert.deepEqual([read(`Gasthaus Zum Hirsch\nTisch 12\n4x Gänsebraten 99,60 A\nGesamt EUR 99,60\n${TAX}`)].map((r) => [r.haendler, r.kategorie]), [['Gasthaus Zum Hirsch', 'restaurant']]);
+  assert.equal(read(`Gasthaus Zum Hirsch\nTisch 12\n4x Gänsebraten 99,60 A\nGesamt EUR 99,60\n${TAX}`).haendler, 'Gasthaus Zum Hirsch');
   assert.equal(read(`Netto Marken-Discount\nBerrenrather Str. 200\nReis 1kg 1,89 B\nSUMME EUR 1,89\n${TAX}`).haendler, 'Netto');
 });
 
@@ -57,7 +57,7 @@ test('Kopf abgerissen: kein Artikel als Laden. Falsch gelesenes Jahr: kein Datum
 });
 
 test('Mehrere Versuche: der beste zählt, Lücken werden gefüllt', () => {
-  const a = { haendler: '', datum: '2026-12-01', summe: 9, stand: 'unsicher', positionen: [], hinweis: '', kategorie: 'sonstiges' };
+  const a = { haendler: '', datum: '2026-12-01', summe: 9, stand: 'unsicher', positionen: [], hinweis: '' };
   const b = { ...a, haendler: 'REWE', datum: null, positionen: [{ name: 'Brot', preis: 9 }] };
   const none = { fehler: 'kein Betrag' };
   assert.deepEqual(bestReading([none, none]), none);
