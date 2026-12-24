@@ -38,6 +38,7 @@ export const HELP = [
   { title: 'Fehler oder Wunsch melden', words: 'fehler* wunsch* melden problem* hilfe* support* kaputt* funktioniert absturz* idee*', text: 'In den „Einstellungen“ unter „Hilfe“ auf „Fehler oder Wunsch melden“ tippen. Dort steht später auch die Antwort.' },
   { title: 'Wer sieht was', words: 'sieht sehen sicher* datenschutz* privat* daten wem zugriff* geheim*', text: 'Alle in der Gruppe sehen alle Einträge der Gruppe und können sie ändern. Andere Gruppen sehen nichts davon.' },
   { title: 'Kosten der App', words: 'kostenlos* gratis kostet app', text: 'Die Familienkasse ist kostenlos und ohne Werbung.' },
+  { title: 'Begrüßung beim Öffnen', words: 'begruss* start* offn* halten knopf* zusammenfassung willkommen neues* neuigkeit*', text: 'Beim Öffnen zeigt Einstein, was seit dem letzten Besuch neu ist. Den runden Knopf „Halten“ gedrückt halten, dann geht die App auf. War die App weniger als 30 Minuten im Hintergrund, geht es gleich da weiter, wo du warst. Ganz ausschalten lässt sich das in den „Einstellungen“ mit „Einstein anzeigen“.' },
   { title: 'Einstein und der Chat', words: 'einstein* chat* frag* ki kater* katze* miau* ausschalt* ton* spruch*', text: 'Einstein ist die Hauskatze. Wisch oben von oben nach unten oder tipp oben links auf seinen Kopf, dann kannst du ihn etwas fragen. Er kann nur lesen, nichts ändern. In den „Einstellungen“ unter „Einstein“ lassen sich „KI-Antworten im Chat“, „Beim Öffnen miauen“ und „Einstein anzeigen“ ausschalten.' },
 ];
 

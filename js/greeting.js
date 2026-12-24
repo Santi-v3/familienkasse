@@ -137,6 +137,11 @@ box.addEventListener('click', async (e) => {
   if (saying) meowOnce(); else tapped();
 });
 
+/** Anmeldung oder Störung: Dann darf die Begrüßung nicht davor stehen. */
+const blocked = () => !$('#gate').hidden || !$('#rescue').hidden;
+/** Noch keine Daten, z. B. bei sehr langsamem Internet: Der Knopf ist trotzdem da. */
+const LATER = { html: '<p class="hello-since">Ich schaue noch nach, was neu ist …</p>', story: {}, sure: false };
+
 /** @param {(final: boolean) => ({ html: string, story: object, sure: boolean } | null)} content  liefert den Inhalt, sobald die Daten da sind */
 async function perform(content) {
   const name = store.get(NAME);
@@ -164,11 +169,11 @@ async function perform(content) {
 
   let news = null;
   for (let i = 0; i < 40 && !news; i += 1) { // höchstens 6 Sekunden auf frische Daten warten
-    if (!$('#gate').hidden) { await wait(900); close(); return; } // nicht angemeldet: weiter zur Anmeldung
+    if (blocked()) { await wait(900); close(); return; } // nicht angemeldet: weiter zur Anmeldung
     news = content(i === 39);
     if (!news) await wait(150);
   }
-  if (!news) { close(); return; }
+  news ??= LATER;
   const open = () => !leaving && !box.hidden;
   const tell = async () => {
     $('.hello-news', box).innerHTML = news.html;
@@ -177,11 +182,12 @@ async function perform(content) {
     if (open()) story = playStory($('.hello-news', box), news.story);
   };
   await tell();
-  if (news.sure) return;
-  let fresh = null; // langsames Netz: erzählen, sobald die Daten da sind
-  while (open() && !fresh) { await wait(400); fresh = content(false); }
-  if (!open()) return;
-  story?.stop(); news = fresh; await tell();
+  while (open() && !news.sure) { // langsames Netz: erzählen, sobald die Daten da sind
+    await wait(400);
+    if (blocked()) { close(); return; }
+    const next = content(news === LATER);
+    if (next && open()) { story?.stop(); news = next; await tell(); }
+  }
 }
 
 export function greet(content) {
