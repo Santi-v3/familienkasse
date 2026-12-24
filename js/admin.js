@@ -1,8 +1,9 @@
-/* Admin-Dashboard: Auslastung und Kosten rund um die App. Die Zahlen gibt die Datenbank nur Konten aus der Tabelle „admins“. */
+/* Admin-Dashboard und App-Info: Auslastung, Kosten und wo die Daten liegen. Die Zahlen gibt die Datenbank nur Konten aus der Tabelle „admins“. */
 import { esc, icon } from './util.js';
 import { state } from './state.js';
 import { openSheet, refreshSheet, sheetOpen, alertBox, toast, share } from './ui.js';
 import { errorText } from './data.js';
+import { CHECKED, appInfo } from './appinfo.js';
 import { LIMITS, backup, fill, keepAlive, lasts, runState, size, todo } from './limits.js';
 
 const REPO = 'Santi-v3/familienkasse';
@@ -10,6 +11,9 @@ const LINKS = {
   usage: 'https://supabase.com/dashboard/org/_/usage',
   billing: 'https://supabase.com/dashboard/org/_/billing',
   actions: `https://github.com/${REPO}/actions`,
+  team: 'https://supabase.com/dashboard/org/_/team',
+  security: 'https://supabase.com/dashboard/account/security',
+  access: `https://github.com/${REPO}/settings/access`,
 };
 let data = null; // null = lädt noch
 let loadedAt = 0;
@@ -18,6 +22,12 @@ export function openAdmin() {
   if (!state.isAdmin) return;
   openSheet({ id: 'admin', title: 'Admin-Dashboard', left: 'Schließen', right: 'Neu laden', rightAct: 'admin-refresh', body });
   if (!data || Date.now() - loadedAt > 5 * 60e3) refreshAdmin();
+}
+/** Der Text steht sofort da; was nur die Datenbank weiß, kommt nach. */
+export function openInfo() {
+  if (!state.isAdmin) return;
+  openSheet({ id: 'app-info', title: 'App-Info', left: 'Schließen', body: infoBody });
+  if (!data) refreshAdmin();
 }
 
 async function readGithub() {
@@ -45,7 +55,7 @@ export async function refreshAdmin() {
     .map((r) => { if (r.status === 'rejected') console.error(r.reason); return r.value; });
   data = { stats, github, signupOpen };
   loadedAt = Date.now();
-  if (!sheetOpen('admin')) return;
+  if (!sheetOpen('admin') && !sheetOpen('app-info')) return;
   refreshSheet();
   if (button) button.disabled = false;
 }
@@ -106,4 +116,13 @@ function body() {
     ${section('Hilfe für andere', `<button class="cell" data-act="admin-reset"><span class="cell-main"><span class="cell-title">Passwort zurücksetzen</span><span class="cell-sub">Link erstellen und verschicken</span></span>${icon('chevron', 'chev')}</button>`, 'Für alle, die ihr Passwort vergessen haben. Du siehst das Passwort dabei nicht.')}
     ${section('Direkt beim Anbieter', link('Datenverkehr', 'Supabase, 5 GB im Monat frei', LINKS.usage) + link('Tarif und Rechnungen', 'Supabase', LINKS.billing) + link('Alle Abläufe', 'GitHub Actions', LINKS.actions),
     `Datenverkehr und Rechnungen kann die App nicht selbst abfragen. Die 0 € gelten, weil Supabase und GitHub im Gratis-Tarif laufen. Tarif und Grenzen geprüft am ${LIMITS.checked}.`)}`;
+}
+
+function infoBody() {
+  const names = state.members.filter((m) => m.userId && !m.archived).map((m) => m.name);
+  const parts = appInfo({ group: state.household?.name, names, admins: data?.stats?.admins, signupOpen: data?.signupOpen });
+  return `<div class="ad-top"><span class="icon ad-ok">${icon('key')}</span><span><b>Eure Daten liegen in Frankfurt</b><span>Lesen können sie alle in der Gruppe und du über dein Supabase-Konto.</span></span></div>
+    ${parts.map((p) => section(p.title, p.rows.map((r) => row(esc(r.title), '', esc(r.text))).join(''), esc(p.foot || ''))).join('')}
+    ${section('Selbst nachsehen', link('Wer in deinem Supabase-Konto ist', 'Supabase, Team', LINKS.team) + link('Zwei-Faktor-Anmeldung', 'Supabase, Sicherheit', LINKS.security) + link('Wer das Programm ändern darf', 'GitHub, Zugriff', LINKS.access),
+    `Alle Angaben geprüft am ${CHECKED}.`)}`;
 }

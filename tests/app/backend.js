@@ -84,7 +84,7 @@ export async function init() {
     inviteLink: () => `${location.origin}/#einladung=BEISPIEL`,
     admin: { // Dashboard zeigen: ?admin in die Adresse
       async check() { return /[?&]admin\b/.test(location.search); },
-      async stats() { return { dbBytes: 31e6, fileBytes: 48e6, fileBytes30: 6e6, files: 210, users: 4, active30: 4, groups: 1, entries: 260, devices: 5, reports: 1, crashes7: 0, backupAt: new Date(Date.now() - 2 * 864e5).toISOString() }; },
+      async stats() { return { dbBytes: 31e6, fileBytes: 48e6, fileBytes30: 6e6, files: 210, users: 4, admins: 1, active30: 4, groups: 1, entries: 260, devices: 5, reports: 1, crashes7: 0, backupAt: new Date(Date.now() - 2 * 864e5).toISOString() }; },
       async signupOpen() { return true; },
       async resetLink(email) { return email.startsWith('oma') ? `${location.origin}/#passwort=BEISPIEL123` : ''; },
     },

@@ -29,7 +29,7 @@ export function settingsView() {
     'Die Schriftgröße übernimmt die App vom iPhone: Einstellungen → Anzeige & Helligkeit → Textgröße.')}
     ${section('App und Daten', navRow('install', 'Als App installieren') + (state.household ? navRow('export', 'Als Tabelle exportieren') : ''))}
     ${section('Hilfe', navRow('support', 'Fehler oder Wunsch melden') + toggle('reports', 'Abstürze automatisch melden', prefs.reports), `Nur die technische Fehlermeldung, keine Beträge oder Namen. Version ${VERSION}.`)}
-    ${state.isAdmin ? section('Admin', navRow('admin', 'Admin-Dashboard'), 'Auslastung und Kosten rund um die App. Das siehst nur du.') : ''}
+    ${state.isAdmin ? section('Admin', navRow('admin', 'Admin-Dashboard') + navRow('app-info', 'App-Info'), 'Auslastung und Kosten, und wo eure Daten liegen und wer Zugriff hat. Das siehst nur du.') : ''}
     ${section('Konto', `<div class="cell"><span class="cell-main"><span class="cell-title">E-Mail</span></span><span class="cell-value ellipsis">${esc(state.email)}</span></div>
       ${navRow('password', 'Passwort ändern')}<button class="cell destructive" data-act="logout">Abmelden</button><button class="cell destructive" data-act="delete-account">Konto löschen</button>`)}`;
 }

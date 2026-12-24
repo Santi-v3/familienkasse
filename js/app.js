@@ -17,7 +17,7 @@ import { canPush, send, disablePush, syncPushPrefs } from './push.js';
 import { openSheet, closeSheet, sheetOpen, refreshSheet, toast, share, promptBox, confirmBox, actionSheet, showPhoto } from './ui.js';
 import { save, patch, remove, saveSettings, errorText } from './data.js';
 import { openSettlement, setSettlement, togglePayment, settleNow, shareSettlement, showSettledEntries, askSettleDay } from './settlement.js';
-import { openAdmin, refreshAdmin, sendResetLink } from './admin.js';
+import { openAdmin, openInfo, refreshAdmin, sendResetLink } from './admin.js';
 import { openSupport, sendReport, reportCrash } from './support.js';
 import { installGuide } from './install.js';
 import { greet, greeted, rememberName } from './greeting.js';
@@ -175,6 +175,7 @@ const actions = {
   theme: (el) => { setPref('theme', el.dataset.id); applyTheme(); },
   support: openSupport,
   admin: openAdmin,
+  'app-info': openInfo,
   'admin-refresh': refreshAdmin,
   'admin-reset': sendResetLink,
   'support-send': sendReport,

@@ -89,6 +89,7 @@ js/
   store.js      Cache, Warteschlange /
   ring.js       Ring: oben rechnen (getestet), unten zeichnen und animieren
   admin.js      Admin-Dashboard: Speicher, Kosten, GitHub (nur für Admin-Konten)
+  appinfo.js    App-Info: wo die Daten liegen, wer Zugriff hat (pur, getestet)
 supabase.sql    Tabellen, Zugriffsregeln (RLS), Funktionen
 supabase/functions/notify/   Versand der Mitteilungen (Web Push ohne Bibliotheken)
 supabase/functions/cleanup/  löscht Gruppen nach 7 Tagen endgültig, samt Fotos

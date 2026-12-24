@@ -726,6 +726,7 @@ begin
     'fileBytes30', (select coalesce(sum((metadata->>'size')::bigint), 0) from storage.objects where created_at > now() - interval '30 days'),
     'files',       (select count(*) from storage.objects),
     'users',       (select count(*) from auth.users),
+    'admins',      (select count(*) from public.admins),
     'active30',    (select count(distinct user_id) from auth.sessions where greatest(created_at, updated_at, refreshed_at at time zone 'utc') > now() - interval '30 days'),
     'groups',      (select count(*) from public.households where delete_after is null),
     'overdue',     (select count(*) from public.households where delete_after < now() - interval '2 days'),
